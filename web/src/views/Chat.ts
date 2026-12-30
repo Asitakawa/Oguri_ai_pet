@@ -63,6 +63,8 @@ export const Chat: View = {
     let currentPage = 1;
     let currentMessages: ChatMessage[] = [];
     let currentHasMore = false;
+    let sending = false;
+    const sendButton = () => ctx.root.querySelector<HTMLButtonElement>("[data-action='send']");
     deactivateChat = () => {
       active = false;
       loadSeq += 1;
@@ -117,9 +119,13 @@ export const Chat: View = {
     };
 
     const send = async () => {
+      if (sending) return;
       const inp = inputEl();
       const text = inp?.value.trim() ?? "";
       if (!text) return;
+      sending = true;
+      const button = sendButton();
+      if (button) button.disabled = true;
       if (inp) inp.value = "";
       thinking(true);
       try {
@@ -133,6 +139,8 @@ export const Chat: View = {
           `<div class="chat-empty">${escapeHtml(describeError(e))}</div>`,
         );
       } finally {
+        sending = false;
+        if (button) button.disabled = false;
         if (active) thinking(false);
       }
     };
