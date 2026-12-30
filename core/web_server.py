@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import mimetypes
 import os
@@ -20,6 +21,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, unquote, urlparse
 
 from core import config as cfg
+from core.ai_client import RequestCancelled
 from core.ai_providers import (
     get_models,
     get_provider_list,
@@ -110,6 +112,8 @@ class ManagementServer:
         self.token = secrets.token_urlsafe(16)
         self._httpd: Optional[ThreadingHTTPServer] = None
         self._thread: Optional[threading.Thread] = None
+        self._chat_cancel_lock = threading.Lock()
+        self._active_chat_cancel: Optional[threading.Event] = None
 
     # ---------- 生命周期 ----------
     def start(self) -> bool:
@@ -305,8 +309,16 @@ class ManagementServer:
     def _chat_reply(self, text: str) -> str:
         p = self.pet
         service = getattr(p, "assistant", None)
+        cancel_event = threading.Event()
+        with self._chat_cancel_lock:
+            self._active_chat_cancel = cancel_event
         if service is not None:
-            return service.chat(text)
+            try:
+                return service.chat(text, cancel_event=cancel_event)
+            finally:
+                with self._chat_cancel_lock:
+                    if self._active_chat_cancel is cancel_event:
+                        self._active_chat_cancel = None
         from core.agent_runtime import AgentRuntime
 
         ctx = p.chat_history.get_context(cfg.MEMORY_CONTEXT_SIZE)
@@ -314,11 +326,19 @@ class ManagementServer:
         event_bus = getattr(p, "agent_events", None)
         event_sink = getattr(event_bus, "emit", None)
         runtime = AgentRuntime(p.ai, p.skill_manager, event_sink=event_sink)
-        r, _ = runtime.ask(
-            text or "看看屏幕",
-            False,
-            history_context=ctx,
-        )
+        runtime_cancel = cancel_event
+        try:
+            if "cancel_event" not in inspect.signature(p.ai.ask).parameters:
+                runtime_cancel = None
+        except (AttributeError, TypeError, ValueError):
+            pass
+        try:
+            r, _ = runtime.ask(text or "看看屏幕", False, history_context=ctx,
+                               cancel_event=runtime_cancel)
+        finally:
+            with self._chat_cancel_lock:
+                if self._active_chat_cancel is cancel_event:
+                    self._active_chat_cancel = None
         if text:
             p.chat_history.add("user", text)
         p.chat_history.add("assistant", r)
@@ -682,6 +702,9 @@ class ManagementServer:
                 return
             try:
                 reply = self._chat_reply(text)
+            except RequestCancelled:
+                self._send_json(handler, 200, {"reply": "已取消", "cancelled": True})
+                return
             except Exception as e:
                 self._send_json(handler, 500, {"error": str(e)})
                 return
@@ -911,6 +934,13 @@ class ManagementServer:
             if hasattr(self.pet, "chat_history"):
                 self.pet.chat_history.clear()
             self._send_json(handler, 200, {"ok": True})
+            return
+        if path == "/api/chat/current":
+            with self._chat_cancel_lock:
+                event = self._active_chat_cancel
+            if event is not None:
+                event.set()
+            self._send_json(handler, 200, {"ok": True, "cancelled": event is not None})
             return
         if path == "/api/agent/events":
             bus = getattr(self.pet, "agent_events", None)

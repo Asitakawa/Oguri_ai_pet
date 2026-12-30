@@ -45,6 +45,7 @@ export const Chat: View = {
         <div class="chat-input-row">
           <input id="chat-input" class="input" placeholder="和小栗帽说点什么…" autocomplete="off" />
           <button class="btn btn-primary" data-action="send">发送</button>
+          <button class="btn btn-danger" data-action="cancel" hidden>停止</button>
         </div>
       </section>
     </div>`;
@@ -65,6 +66,7 @@ export const Chat: View = {
     let currentHasMore = false;
     let sending = false;
     const sendButton = () => ctx.root.querySelector<HTMLButtonElement>("[data-action='send']");
+    const cancelButton = () => ctx.root.querySelector<HTMLButtonElement>("[data-action='cancel']");
     deactivateChat = () => {
       active = false;
       loadSeq += 1;
@@ -125,7 +127,9 @@ export const Chat: View = {
       if (!text) return;
       sending = true;
       const button = sendButton();
+      const stop = cancelButton();
       if (button) button.disabled = true;
+      if (stop) stop.hidden = false;
       if (inp) inp.value = "";
       thinking(true);
       try {
@@ -141,6 +145,7 @@ export const Chat: View = {
       } finally {
         sending = false;
         if (button) button.disabled = false;
+        if (stop) stop.hidden = true;
         if (active) thinking(false);
       }
     };
@@ -150,6 +155,9 @@ export const Chat: View = {
       if (btn && currentHasMore) void load(currentQuery, currentPage + 1, true);
     });
     ctx.root.querySelector("[data-action='send']")?.addEventListener("click", () => void send());
+    ctx.root.querySelector("[data-action='cancel']")?.addEventListener("click", () => {
+      void api.cancelChat().catch(() => undefined);
+    });
     inputEl()?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") void send();
     });

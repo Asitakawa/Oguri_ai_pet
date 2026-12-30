@@ -117,8 +117,11 @@ export const api = {
     if (q) params.set("q", q);
     return request(`/api/history?${params.toString()}`);
   },
-  sendChat(text: string): Promise<{ reply: string }> {
+  sendChat(text: string): Promise<{ reply: string; cancelled?: boolean }> {
     return request("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
+  },
+  cancelChat(): Promise<{ ok: boolean; cancelled: boolean }> {
+    return request("/api/chat/current", { method: "DELETE" });
   },
   clearHistory(): Promise<{ ok: boolean }> {
     return request("/api/history", { method: "DELETE" });

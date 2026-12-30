@@ -428,6 +428,22 @@ def test_chat_fallback_runtime_records_agent_events(client, server):
     ]
 
 
+def test_chat_cancel_endpoint_marks_active_request(client, server):
+    active = threading.Event()
+    server._active_chat_cancel = active
+    code, data = client.json("DELETE", "/api/chat/current")
+    assert code == 200 and data["cancelled"] is True
+    assert active.is_set()
+
+
+def test_chat_returns_successful_cancel_response(client, server, monkeypatch):
+    from core.ai_client import RequestCancelled
+
+    monkeypatch.setattr(server, "_chat_reply", lambda text: (_ for _ in ()).throw(RequestCancelled()))
+    code, data = client.json("POST", "/api/chat", {"text": "稍等"})
+    assert code == 200 and data["cancelled"] is True
+
+
 def test_chat_rejects_empty(client, server):
     code, _ = client.json("POST", "/api/chat", {"text": "   "})
     assert code == 400
