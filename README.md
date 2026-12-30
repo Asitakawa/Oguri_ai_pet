@@ -308,6 +308,7 @@ skills/<技能目录>/
 ---
 name: weather
 description: 查询指定城市的当前天气。当用户问天气、温度、多少度、冷不冷、下雨等情况时使用。
+permission: network
 ---
 
 ## Parameters
@@ -343,6 +344,9 @@ def execute(city: str, _pet=None) -> str:
 2. **管理面板**：技能页 →「+ 导入技能」，支持 `.zip`（压缩包内需有 `<目录>/SKILL.md`）或单个 `.py`（会自动生成 `SKILL.md` 骨架并扫描 `execute` 的签名生成参数表）。导入技能保存到 `data/skills/`，执行时使用独立 worker 进程，单次运行上限 10 秒。
 
 写完后可以在技能详情页用**手动测试执行**按参数表填表跑一次，确认返回值正常再交给 AI。
+
+技能可以在 frontmatter 中声明 `permission`，可选值为 `local`、`network`、`desktop`、`sensitive`。
+桌面控制和敏感技能由 AI 自动调用时默认需要确认，管理面板里的手动执行属于用户主动操作。
 
 > 安全提醒：技能代码仍可访问当前用户权限下的文件和网络。进程隔离能限制桌宠主进程崩溃和执行时间，导入第三方技能前仍需确认代码来源。
 
