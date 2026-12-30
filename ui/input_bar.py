@@ -1,5 +1,4 @@
 """聊天输入条"""
-import threading
 import tkinter as tk
 
 from core import config as cfg
@@ -78,4 +77,6 @@ class InputBar:
         self.entry.delete(0, tk.END)
         loading = cfg.INPUT_SCREENSHOT_THINKING if with_screenshot else (cfg.INPUT_THINKING if msg else cfg.SCREENSHOT_LOADING)
         p.show_talk(loading)
-        threading.Thread(target=p._process_ai_response, args=(msg, with_screenshot), daemon=True).start()
+        if p.tasks.submit("chat", p._process_ai_response, msg, with_screenshot) is None:
+            p.show_talk("小栗帽还在想上一句")
+            p.root.after(2000, p.hide_talk)

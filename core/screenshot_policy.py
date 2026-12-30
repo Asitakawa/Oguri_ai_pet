@@ -43,6 +43,13 @@ class ScreenshotPolicy:
         now = time.time() if now is None else now
         win = _safe_foreground()
 
+        # Win32 APIs can briefly return no foreground window during logon,
+        # monitor changes, or session transitions. Treat that as an unknown
+        # context and never upload a screenshot on that path.
+        if win is None:
+            self._was_idle = True
+            return None
+
         # 人不在：不截屏，也不上传
         idle = idle_seconds()
         if idle >= IDLE_SKIP_SECONDS or is_idle_or_locked(win):

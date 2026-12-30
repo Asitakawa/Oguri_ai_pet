@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import random
 import time
 from typing import Callable, Dict, List, Optional
@@ -88,6 +89,19 @@ class AIClient:
         if not self.is_configured:
             return None
 
+        # A retry after a network failure must not repeat a side-effecting
+        # function call that already succeeded on the provider's first reply.
+        # Cache only successful executions for the lifetime of this request.
+        executed_tools: Dict[str, str] = {}
+
+        def execute_once(name: str, arguments: str) -> str:
+            key = json.dumps([name, arguments], ensure_ascii=False, sort_keys=True)
+            if key in executed_tools:
+                return executed_tools[key]
+            result = execute_tool(name, arguments)  # type: ignore[misc]
+            executed_tools[key] = result
+            return result
+
         for attempt in range(max_retries):
             try:
                 messages: List[dict] = [{"role": "system", "content": self._system_prompt()}]
@@ -127,7 +141,7 @@ class AIClient:
                 if finish == "tool_calls" and msg.get("tool_calls") and execute_tool:
                     messages.append(msg)
                     for tc in msg["tool_calls"]:
-                        tr = execute_tool(tc["function"]["name"], tc["function"]["arguments"])
+                        tr = execute_once(tc["function"]["name"], tc["function"]["arguments"])
                         messages.append({
                             "role": "tool",
                             "tool_call_id": tc["id"],
@@ -146,7 +160,7 @@ class AIClient:
                             return "处理完成了"
                         messages.append(smsg)
                         for tc in smsg["tool_calls"]:
-                            tr = execute_tool(tc["function"]["name"], tc["function"]["arguments"])
+                            tr = execute_once(tc["function"]["name"], tc["function"]["arguments"])
                             messages.append({"role": "tool", "tool_call_id": tc["id"], "content": tr})
                         data["messages"] = messages
                     continue

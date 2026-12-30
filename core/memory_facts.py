@@ -13,8 +13,6 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import time
 import uuid
@@ -22,6 +20,7 @@ from typing import List, Optional
 
 from core.paths import get_data_path
 from utils.logger import get_logger
+from utils.persistence import atomic_write_json
 
 log = get_logger("memory_facts")
 
@@ -29,22 +28,6 @@ FILE_NAME = "facts.json"
 MAX_FACTS = 40          # 注入上下文的上限，超了就丢最旧的
 MAX_FACT_CHARS = 60     # 单条fact 的长度上限，防止模型写小作文
 DEFAULT_ENABLED = True
-
-
-def _atomic_write(path: str, data) -> None:
-    directory = os.path.dirname(path) or "."
-    os.makedirs(directory, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
 
 
 class MemoryFacts:
@@ -79,7 +62,7 @@ class MemoryFacts:
         with self._lock:
             snap = {"enabled": self._enabled, "facts": list(self._facts)}
         try:
-            _atomic_write(self._path, snap)
+            atomic_write_json(self._path, snap)
         except OSError as e:
             log.warning("长期记忆保存失败: %s", e)
 
@@ -231,8 +214,11 @@ class FactExtractor:
         self.facts = facts
         self.min_new_messages = min_new_messages
         # 游标从 0 开始：启动时若已有足够的历史（例如上次没来得及提炼），
-        # 第一次检查就该把它消化掉，而不是永远等"新"消息
+        # 第一次检查就该把它消化掉，而不是永远等"新"消息。
+        # 同时保存最后一条已处理消息的指纹。聊天记录是滑动窗口，
+        # 仅保存整数下标会在裁剪后永久停在窗口末尾。
         self._cursor = max(0, cursor)
+        self._cursor_marker: Optional[tuple] = None
         self._lock = threading.Lock()
 
     def note_activity(self) -> None:
@@ -243,7 +229,8 @@ class FactExtractor:
         if not self.facts.enabled:
             return False
         try:
-            return (len(self.chat_history) - self._cursor) >= self.min_new_messages
+            with self._lock:
+                return len(self._pending_messages()) >= self.min_new_messages
         except Exception:
             return False
 
@@ -252,11 +239,13 @@ class FactExtractor:
         if not self.facts.enabled:
             return 0
         with self._lock:
-            messages = self.chat_history.history
-            new = messages[self._cursor:]
+            messages = self._history_snapshot()
+            new = self._pending_messages(messages)
             if len(new) < self.min_new_messages:
                 return 0
-            self._cursor = len(messages)
+            # Avoid sending an unbounded prompt when the rolling history has
+            # already discarded the marker from a previous extraction.
+            new = new[-200:]
 
         convo = "\n".join(
             f"{'训练员' if m.get('role') == 'user' else '小栗帽'}：{m.get('content', '')}"
@@ -267,8 +256,14 @@ class FactExtractor:
         except Exception:
             log.exception("长期记忆提取调用失败")
             return 0
-        if not raw:
+        if raw is None:
+            # The client uses None for transport/model failures. Keep the
+            # cursor unchanged so the same messages can be retried later.
             return 0
+        if not raw:
+            self._advance_cursor(messages)
+            return 0
+        self._advance_cursor(messages)
         added = 0
         for text in parse_facts(raw):
             if self.facts.add(text, source="chat") is not None:
@@ -278,5 +273,41 @@ class FactExtractor:
         return added
 
     def reset_cursor(self) -> None:
+        messages = self._history_snapshot()
+        self._advance_cursor(messages)
+
+    @staticmethod
+    def _message_key(message: dict) -> tuple:
+        if message.get("id"):
+            return ("id", message["id"])
+        return (
+            message.get("role"),
+            message.get("content"),
+            message.get("timestamp"),
+        )
+
+    def _history_snapshot(self) -> List[dict]:
+        getter = getattr(self.chat_history, "get_context", None)
+        if getter is not None:
+            # A large bounded read keeps this compatible with the real manager
+            # and test doubles while still using its lock when available.
+            return list(getter(1_000_000))
+        return list(getattr(self.chat_history, "history", []))
+
+    def _pending_messages(self, messages: Optional[List[dict]] = None) -> List[dict]:
+        messages = self._history_snapshot() if messages is None else messages
+        if self._cursor_marker is not None:
+            for index in range(len(messages) - 1, -1, -1):
+                if self._message_key(messages[index]) == self._cursor_marker:
+                    return messages[index + 1:]
+            # The marker was removed by the rolling history window. Process
+            # the current window instead of silently disabling extraction.
+            return messages
+        return messages[self._cursor:]
+
+    def _advance_cursor(self, messages: List[dict]) -> None:
         with self._lock:
-            self._cursor = len(self.chat_history)
+            self._cursor = len(messages)
+            self._cursor_marker = (
+                self._message_key(messages[-1]) if messages else None
+            )

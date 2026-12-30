@@ -6,8 +6,6 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import time
 from typing import Callable
@@ -15,28 +13,13 @@ from typing import Callable
 from core import config as cfg
 from core.paths import get_data_path
 from utils.logger import get_logger
+from utils.persistence import atomic_write_json
 
 log = get_logger("pet_state")
 
 FILE_NAME = "pet_state.json"
 # 离线衰减超过这个时长就按上限截断，免得离开一个月回来直接饿到 0 毫无层次
 MAX_OFFLINE_MINUTES = 12 * 60
-
-
-def _atomic_write(path: str, data: dict) -> None:
-    directory = os.path.dirname(path) or "."
-    os.makedirs(directory, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
 
 
 class PetStatus:
@@ -98,7 +81,7 @@ class PetStatus:
                 "saved_at": time.time(),
             }
         try:
-            _atomic_write(self._path, snap)
+            atomic_write_json(self._path, snap)
         except OSError as e:
             log.warning("宠物状态保存失败: %s", e)
 

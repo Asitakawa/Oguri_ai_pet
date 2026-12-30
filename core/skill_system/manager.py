@@ -1,18 +1,19 @@
 """技能管理器"""
 from __future__ import annotations
 
-import importlib.util
+import ast
 import inspect
 import json
 import os
+import posixpath
 import shutil
-import sys
 import threading
 import zipfile
 
 from core.paths import get_data_path, get_resource_path
 from core.skill_system.loader import load_scripts, parse_frontmatter, parse_parameters
 from utils.logger import get_logger
+from utils.persistence import atomic_write_json
 
 log = get_logger("skill_manager")
 
@@ -20,6 +21,8 @@ SKILLS_DIR = get_resource_path("skills")
 CONFIG_PATH = get_data_path("skills_config.json")
 
 _TYPE_MAP = {int: "integer", float: "number", bool: "boolean", str: "string"}
+_MAX_ARCHIVE_BYTES = 10 * 1024 * 1024
+_MAX_ARCHIVE_FILES = 100
 
 
 class SkillManager:
@@ -41,8 +44,7 @@ class SkillManager:
 
     def _save_config(self):
         try:
-            with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-                json.dump(self._config, f, ensure_ascii=False, indent=2)
+            atomic_write_json(CONFIG_PATH, self._config)
         except IOError as e:
             log.warning("技能配置保存失败: %s", e)
 
@@ -189,9 +191,29 @@ class SkillManager:
                 members = zf.namelist()
                 if not members:
                     return False, "压缩包为空"
-                top = members[0].split("/")[0]
+                if len(members) > _MAX_ARCHIVE_FILES:
+                    return False, "压缩包文件数量过多"
+                if sum(info.file_size for info in zf.infolist()) > _MAX_ARCHIVE_BYTES:
+                    return False, "压缩包解压后过大"
+                # Validate every member before extraction. ``extractall`` can
+                # otherwise be used by a crafted archive to write outside the
+                # skills directory.
+                clean_members = []
+                for info in zf.infolist():
+                    name = info.filename.replace("\\", "/").rstrip("/")
+                    normalized = posixpath.normpath(name)
+                    if (not name or name.startswith("/") or name.startswith("../")
+                            or "/../" in f"/{name}/" or normalized != name):
+                        return False, "压缩包包含非法路径"
+                    mode = (info.external_attr >> 16) & 0o170000
+                    if mode == 0o120000:
+                        return False, "压缩包不允许包含符号链接"
+                    clean_members.append(name)
+                top = clean_members[0].split("/")[0]
+                if not top or any(name.split("/")[0] != top for name in clean_members):
+                    return False, "压缩包必须只包含一个技能目录"
                 md_path = f"{top}/SKILL.md"
-                if md_path not in members:
+                if md_path not in clean_members:
                     return False, "压缩包内未找到 SKILL.md"
                 target_dir = os.path.join(SKILLS_DIR, top)
                 if os.path.exists(target_dir):
@@ -218,24 +240,40 @@ class SkillManager:
             skill_name = name_hint
             skill_desc = "外部导入的技能"
             try:
-                spec = importlib.util.spec_from_file_location(f"_import_{name_hint}", source_path)
-                if spec and spec.loader:
-                    mod = importlib.util.module_from_spec(spec)
-                    sys.modules[f"_import_{name_hint}"] = mod
-                    spec.loader.exec_module(mod)
-                    skill_name = getattr(mod, "NAME", name_hint)
-                    skill_desc = getattr(mod, "DESCRIPTION", "外部导入的技能")
-                    fn = getattr(mod, "execute", None)
-                    if fn:
-                        sig = inspect.signature(fn)
-                        for pname, p in sig.parameters.items():
-                            if pname == "_pet":
-                                continue
-                            ptype = _TYPE_MAP.get(p.annotation if p.annotation is not inspect.Parameter.empty else str, "string")
-                            pdesc = pname
-                            preq = "是" if p.default is inspect.Parameter.empty else "否"
-                            param_rows += f"| {pname} | {ptype} | {preq} | {pdesc} |\n"
-            except Exception:
+                # Read metadata from the syntax tree. Importing an untrusted
+                # skill merely to inspect its signature would execute its
+                # module-level code before the user has confirmed anything.
+                with open(source_path, "r", encoding="utf-8") as handle:
+                    tree = ast.parse(handle.read(), source_path)
+                literals = {}
+                execute_node = None
+                for node in tree.body:
+                    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                        target = node.targets[0]
+                        if isinstance(target, ast.Name) and target.id in {"NAME", "DESCRIPTION"}:
+                            try:
+                                literals[target.id] = ast.literal_eval(node.value)
+                            except (ValueError, TypeError, SyntaxError):
+                                pass
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "execute":
+                        execute_node = node
+                skill_name = str(literals.get("NAME") or name_hint)
+                skill_desc = str(literals.get("DESCRIPTION") or "外部导入的技能")
+                if execute_node:
+                    args = execute_node.args
+                    missing = object()
+                    defaults = [missing] * (len(args.args) - len(args.defaults)) + list(args.defaults)
+                    for arg, default in zip(args.args, defaults):
+                        if arg.arg == "_pet":
+                            continue
+                        ptype = "string"
+                        if isinstance(arg.annotation, ast.Name):
+                            ptype = {"int": "integer", "float": "number", "bool": "boolean"}.get(
+                                arg.annotation.id, "string"
+                            )
+                        preq = "是" if default is missing else "否"
+                        param_rows += f"| {arg.arg} | {ptype} | {preq} | {arg.arg} |\n"
+            except (OSError, SyntaxError, UnicodeError):
                 param_rows = ""
             if not param_rows:
                 param_rows = "| input | string | 否 | 输入内容 |\n"

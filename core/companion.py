@@ -6,13 +6,12 @@
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import time
 
 from core.paths import get_data_path
 from utils.logger import get_logger
+from utils.persistence import atomic_write_json
 
 log = get_logger("companion")
 
@@ -31,23 +30,6 @@ _DEFAULTS = {
     "facts_learned": 0,      # 累计沉淀的长期记忆条数
     "onboarded": 0,          # 是否已经给过首次运行提示（0/1）
 }
-
-
-def _atomic_write(path: str, data: dict) -> None:
-    """先写临时文件再替换，避免中途崩溃留下半截 JSON。"""
-    directory = os.path.dirname(path) or "."
-    os.makedirs(directory, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=directory, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
-    except OSError:
-        try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
 
 
 class CompanionStats:
@@ -77,7 +59,7 @@ class CompanionStats:
 
     def _save_locked(self) -> None:
         try:
-            _atomic_write(self._path, self._data)
+            atomic_write_json(self._path, self._data)
         except OSError as e:
             log.warning("陪伴统计保存失败: %s", e)
 

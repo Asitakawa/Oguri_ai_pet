@@ -5,9 +5,11 @@ import json
 import os
 import threading
 import time
+import uuid
 from typing import Dict, List, Optional
 
 from utils.logger import get_logger
+from utils.persistence import atomic_write_json
 
 log = get_logger("chat_history")
 
@@ -36,11 +38,17 @@ class ChatHistoryManager:
                     raw = json.load(f)
                     if isinstance(raw, list):
                         with self._lock:
-                            self.history = [
-                                m for m in raw
-                                if isinstance(m, dict)
-                                and all(k in m for k in ("role", "content", "timestamp"))
-                            ][-self.max_length:]
+                            self.history = []
+                            for message in raw:
+                                if (not isinstance(message, dict)
+                                        or not all(k in message for k in ("role", "content", "timestamp"))):
+                                    continue
+                                # Keep old history files compatible while
+                                # giving new rows a stable identity for memory
+                                # extraction across rolling-window crops.
+                                message.setdefault("id", uuid.uuid4().hex)
+                                self.history.append(message)
+                            self.history = self.history[-self.max_length:]
                             self.stats["total_messages"] = len(self.history)
                             self.stats["last_updated"] = (
                                 self.history[-1]["timestamp"] if self.history else None
@@ -88,14 +96,14 @@ class ChatHistoryManager:
         if snap is None:
             return
         try:
-            with open(self.file_path, "w", encoding="utf-8") as f:
-                json.dump(snap, f, ensure_ascii=False, indent=2)
+            atomic_write_json(self.file_path, snap)
         except OSError as e:
             log.warning("保存聊天历史失败: %s", e)
 
     def add(self, role: str, content: str) -> None:
         with self._lock:
             self.history.append({
+                "id": uuid.uuid4().hex,
                 "role": role,
                 "content": content,
                 "timestamp": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime()),

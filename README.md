@@ -44,8 +44,8 @@
 ### 方式一：直接运行 EXE
 
 1. 获取 `小栗帽.exe`
-2. 把 `resources/images/` 文件夹放在 EXE 同目录（见[图片素材说明](#图片素材说明)）
-3. 双击运行
+2. 双击运行（图片素材已由 `main.spec` 一起打包）
+3. 如果使用手工解包或开发版，再准备 `resources/images/` 文件夹
 
 > ⚠️ **EXE 运行时会自动生成数据文件**
 >
@@ -413,11 +413,13 @@ core/                       领域层
 ├── pet_state.py            饱腹/活力状态机（持久化 + 离线衰减 + 低值去抖）
 ├── companion.py            陪伴统计（相处天数/喂食/纪录）
 ├── memory_facts.py         长期记忆（事实提炼 + 注入 + 解析）
+├── task_runner.py          受限后台任务池（聊天/截图/记忆去重）
 ├── window_tracker.py       前台窗口识别（Win32 只读 API）
 ├── screenshot_policy.py    截屏时机决策（情境触发，隐私边界在此）
 ├── autostart.py            开机自启（启动目录快捷方式）
 ├── reminder.py             安排表后端 + 调度线程
 ├── ai_client.py            AI 客户端（多厂商 + Function Calling + 截图）
+├── assistant_service.py    统一对话入口（输入条 / 管理面板）
 ├── ai_providers.py         厂商/模型预设 + .env 读写 + 连接测试
 ├── prompts.py              截图分析 Prompt
 ├── web_server.py           管理面板服务（REST + SSE + token + 静态托管）
@@ -458,6 +460,7 @@ web/                        管理面板前端（Vite + TypeScript + 原生 CSS 
 
 utils/
 ├── logger.py               统一日志（控制台 + data/logs 轮转）
+├── persistence.py          原子 JSON / 文本写入
 └── tk_ext.py               Canvas 圆角矩形扩展
 
 skills/                     技能目录
@@ -499,7 +502,7 @@ pyinstaller --onefile --windowed --icon=icon.ico ^
 - **仓库换行统一为 LF**：`.gitattributes` 强制 `* text=auto eol=lf`。这是必要的——`core/skill_system/manager.py` 曾在 git 里以二进制 blob 存储（含字面 CR 字节），配合 `core.autocrlf=true` 每次 checkout 都会产生 `\r\r\n`，在此文件上运行 `ruff --fix` 会写出**语法损坏的代码**。修改该文件后请确认 `git ls-files --eol` 显示 `i/lf`。
 - **管理面板 token 不落盘**：桌宠重启后旧页面失效，需重新从右键菜单打开。
 - **图片素材不能包含透明键色**：Tk 在 Windows 上只能做色键透明，程序会从素材里自动挑一个**没用到的深色**当键色（通常是 `#010203`），所以你的素材里出现纯黑像素是安全的。但如果素材里恰好用了那个色值，那一块会被挖空。
-- **测试范围**：`core/ai_client.py`、`ai_providers.py` 与 `ui/` 各窗口模块没有单元测试（分别依赖网络与真实 Tk）。
+- **测试范围**：`core/ai_client.py` 已覆盖请求与工具调用安全；`ai_providers.py` 与 `ui/` 各窗口模块仍缺少完整单元测试（分别依赖网络与真实 Tk）。
 - **`npm run dev` 不可用**：前端没配 `server.proxy`，而后端是随机端口 + 随机 token，改完前端请用 `npm run build` 后经桌宠托管的页面验证。
 - **仅支持主显示器**：`winfo_screenwidth` 只反映主屏，副屏区域无法进入；分辨率变化会在 15 秒内被发现并把桌宠拉回可见区，但不会主动迁移到副屏。
 

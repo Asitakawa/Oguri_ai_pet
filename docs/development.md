@@ -9,9 +9,9 @@
 | 项 | 值 |
 |----|----|
 | Python | 3.12（开发用 `.venv`，CI 用 3.10；`pyproject.toml` 的 ruff target 是 py38） |
-| Node | 24.x（仅管理面板前端需要） |
+| Node | 20.x 或更高（仅管理面板前端需要） |
 | 包管理 | pip + `requirements.txt` / `requirements-dev.txt` |
-| 前端构建 | Vite 6 + TypeScript 5.6 |
+| 前端构建 | Vite 6.4 + TypeScript 5.6 |
 
 Windows 下统一用虚拟环境里的解释器：
 
@@ -84,6 +84,10 @@ web/     管理面板前端：零框架 TS
 | `ScheduleManager._scheduler` | 安排表轮询 | 同上（`_fire` 已用 `root.after`） |
 | `chat_history` 防抖写盘 | `threading.Timer` | 只碰文件与锁 |
 | `ManagementServer` | `ThreadingHTTPServer`，每个请求一个线程 | **任何 Tk 操作都必须 `root.after(...)` 转发** |
+| `TaskRunner` | 受限线程池，处理聊天、截图和长期记忆任务 | 使用逻辑 key 去重；退出时调用 `shutdown()` |
+
+`ConversationService` 是聊天业务的唯一入口。Tk 输入条和管理面板都通过它写入
+聊天记录、读取上下文并执行技能，禁止在新的入口复制这一段流程。
 
 `core/web_server.py` 里已经这么做的：`/api/pet/restart`、`/api/pet/quit`、`/api/games/{key}/start`、`/api/games/stop`。
 **不要**在 HTTP 处理函数里直接调用会创建 `Toplevel` 或调用 `after` 的桌宠方法。
@@ -108,7 +112,7 @@ web/     管理面板前端：零框架 TS
 | `reminders.json` | `reminder` | 安排表 |
 | `skills_config.json` / `games.json` | `skill_manager` / `GameManager` | 开关 |
 
-**写盘一律用「临时文件 + `os.replace`」**（见 `companion._atomic_write`）。
+**写盘一律用 `utils.persistence.atomic_write_json/text` 的临时文件 + `os.replace`**。
 桌宠被强杀是常态，直接 `open(..., "w")` 会留下半截 JSON。
 
 ### 计数放在 core 层，不要放 UI 层
@@ -266,7 +270,7 @@ git ls-files --eol core/skill_system/manager.py
 | `test` | 装 `python3-tk` 后 `pytest`（Ubuntu，3.10） |
 | `build` | `pyinstaller main.spec` + 上传 `dist/main.exe`（Windows） |
 
-注意 `build` job **不会先构建前端**，所以 CI 产出的 `main.exe` 里不含可用的管理面板。要么在 job 里加 `npm ci && npm run build`，要么把 `web/dist` 提交进仓库（当前被 `web/.gitignore` 忽略）。
+`build` job 会先执行 `npm ci` 和 `npm run build`，再运行 PyInstaller，因此产物会包含管理面板静态文件。`web/dist` 仍保持忽略，不把构建产物提交进仓库。
 
 ---
 
@@ -279,7 +283,7 @@ git ls-files --eol core/skill_system/manager.py
 3. **`_read_log_tail` 在无换行的超长行场景会读满整个文件**（`buf.count(b"\n")` 永远不达标）。
 4. **只识别主显示器**：`winfo_screenwidth` 只反映主屏，副屏区域无法进入。分辨率变化有 15 秒轮询兜底，但不会主动迁到副屏。
 5. **长期记忆的提炼质量取决于模型**：`parse_facts` 已过滤标题/元叙述/超长句，但仍可能出现模型编造的「事实」。目前靠面板可查看可删除来兜底，没有自动校验。
-6. **没有测试覆盖**：`core/ai_client.py`、`ai_providers.py`（依赖网络）与 `ui/` 各窗口模块（需要真实 Tk）。
+6. **没有完整测试覆盖**：`ai_providers.py`（依赖网络）与 `ui/` 各窗口模块（需要真实 Tk）。
 
 已修复（曾记录在此，留档避免重复排查）：
 

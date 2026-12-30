@@ -1,5 +1,6 @@
 """技能管理器：重名/缺 execute 防御 + tools/执行路由"""
 import json
+import zipfile
 
 from core.skill_system.manager import SkillManager
 
@@ -82,3 +83,62 @@ def test_execute_error_returns_message(tmp_path, monkeypatch):
     m = SkillManager(DummyPet())
     result = m.execute("boom")
     assert "boom" in result
+
+
+def test_zip_import_rejects_path_traversal(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path / "skills"))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    archive = tmp_path / "bad.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("good/SKILL.md", "---\nname: good\n---\n")
+        zf.writestr("good/../escape.txt", "owned")
+    result, message = SkillManager(DummyPet()).add_skill_zip(str(archive))
+    assert result is False
+    assert "非法路径" in message
+    assert not (tmp_path / "escape.txt").exists()
+
+
+def test_zip_import_requires_single_root_directory(tmp_path, monkeypatch):
+    skills = tmp_path / "skills"
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(skills))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    archive = tmp_path / "two-roots.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("a/SKILL.md", "---\nname: a\n---\n")
+        zf.writestr("b/extra.txt", "x")
+    result, message = SkillManager(DummyPet()).add_skill_zip(str(archive))
+    assert result is False
+    assert "一个技能目录" in message
+
+
+def test_zip_import_accepts_normal_skill_archive(tmp_path, monkeypatch):
+    skills = tmp_path / "skills"
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(skills))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    archive = tmp_path / "good.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("good/", "")
+        zf.writestr("good/SKILL.md", "---\nname: good\ndescription: test\n---\n")
+        zf.writestr("good/scripts/helper.py", "def execute():\n    return 'ok'\n")
+    result, message = SkillManager(DummyPet()).add_skill_zip(str(archive))
+    assert result is True, message
+
+
+def test_single_python_import_does_not_execute_module_during_metadata_scan(tmp_path, monkeypatch):
+    skills = tmp_path / "skills"
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(skills))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    marker = tmp_path / "executed.txt"
+    source = tmp_path / "safe.py"
+    source.write_text(
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text('bad')\n"
+        "NAME = 'safe'\nDESCRIPTION = 'safe skill'\n"
+        "def execute(city: str, _pet=None):\n    return city\n",
+        encoding="utf-8",
+    )
+    manager = SkillManager(DummyPet())
+    # Isolate the metadata scan from the intentional post-import skill load.
+    manager._load_all = lambda: None
+    result, message = manager.add_skill(str(source))
+    assert result is True, message
+    assert not marker.exists()

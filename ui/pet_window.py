@@ -13,6 +13,7 @@ from tkinter import Menu, messagebox
 
 from core import config as cfg
 from core.ai_client import AIClient
+from core.assistant_service import ConversationService
 from core.chat_history import ChatHistoryManager
 from core.companion import CompanionStats
 from core.memory_facts import FactExtractor, MemoryFacts
@@ -21,6 +22,7 @@ from core.pet_state import PetStatus
 from core.reminder import ScheduleManager
 from core.screenshot_policy import ScreenshotPolicy
 from core.skill_system.manager import SkillManager
+from core.task_runner import TaskRunner
 from core.web_server import ManagementServer
 from game import GameManager
 from ui.animations import AnimationMixin
@@ -50,9 +52,10 @@ class KurumiPet(AnimationMixin):
             companion=self.companion,
         )
         self.ai = AIClient(facts=self.memory_facts)
-        self.fact_extractor = FactExtractor(self.ai, self.chat_history, self.memory_facts)
         self.schedule_manager = ScheduleManager(self)
         self.skill_manager = SkillManager(self)
+        self.assistant = ConversationService(self.chat_history, self.ai, self.skill_manager)
+        self.fact_extractor = FactExtractor(self.ai, self.chat_history, self.memory_facts)
         self.game_manager = GameManager(self)
         self.sprite = PetSprite(self)
         self.input_bar = InputBar(self)
@@ -101,6 +104,7 @@ class KurumiPet(AnimationMixin):
             self.companion.set_flag("onboarded")
 
     def _init_attrs(self):
+        self.tasks = TaskRunner(max_workers=3)
         self.label = None
         self.current_img = None
         self.images = {}
@@ -464,7 +468,9 @@ class KurumiPet(AnimationMixin):
 
     def _on_middle_click(self, e):
         self.show_talk(cfg.SCREENSHOT_START)
-        threading.Thread(target=self._process_screenshot_analysis, daemon=True).start()
+        if self.tasks.submit("screenshot", self._process_screenshot_analysis) is None:
+            self.show_talk("刚才的屏幕还没看完")
+            self.root.after(2000, self.hide_talk)
 
     # ── 气泡 ──────────────────────────────────
     def show_talk(self, text):
@@ -529,17 +535,7 @@ class KurumiPet(AnimationMixin):
     def _process_ai_response(self, user_message, with_screenshot):
         self._is_processing = True
         try:
-            ctx = self.chat_history.get_context(cfg.MEMORY_CONTEXT_SIZE)
-            if user_message:
-                self.chat_history.add("user", user_message)
-            r, _ = self.ai.ask(
-                user_message or "看看屏幕",
-                with_screenshot,
-                history_context=ctx,
-                tools=self.skill_manager.get_tools(),
-                execute_tool=self.skill_manager.execute,
-            )
-            self.chat_history.add("assistant", r)
+            r = self.assistant.chat(user_message, with_screenshot=with_screenshot)
             self.root.after(0, lambda: self._handle_ai_response(r))
         except Exception as e:
             print(f"AI处理错误: {e}")
@@ -717,7 +713,7 @@ class KurumiPet(AnimationMixin):
             return
         if self._busy_with_game():
             return
-        threading.Thread(target=self._run_fact_extraction, daemon=True).start()
+        self.tasks.submit("memory-extraction", self._run_fact_extraction)
 
     def _run_fact_extraction(self):
         try:
@@ -867,6 +863,7 @@ class KurumiPet(AnimationMixin):
     # ── 重启 ──────────────────────────────────
     def restart(self):
         self.chat_history.save(sync=True)
+        self.tasks.shutdown(wait=False)
         self.schedule_manager.stop()
         self.status.stop()
         self._stop_game_if_active()
@@ -908,6 +905,7 @@ class KurumiPet(AnimationMixin):
             return
         print("正在退出程序...")
         self.running = False
+        self.tasks.shutdown(wait=False)
         self.stop_all_animations()
         self.status.stop()
         self._stop_game_if_active()

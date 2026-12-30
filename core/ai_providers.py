@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 
 from core import config as cfg
 from core.paths import get_data_path
+from utils.persistence import atomic_write_text
 
 _ENV_PATH = get_data_path(cfg.API_SETTINGS_FILE)
 
@@ -106,8 +107,7 @@ def save_api_settings(provider: str, model: str, api_key: str) -> None:
     _set(cfg.API_MODEL_KEY, model)
     _set(cfg.API_KEY_KEY, _obfuscate(api_key))
 
-    with open(_ENV_PATH, "w", encoding="utf-8") as f:
-        f.writelines(lines)
+    atomic_write_text(_ENV_PATH, "".join(lines))
 
 
 def test_connection(provider: str, api_key: str, model: str) -> Tuple[bool, str]:

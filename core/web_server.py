@@ -32,6 +32,11 @@ from utils.logger import get_logger
 log = get_logger("web_server")
 
 DEFAULT_POLL_INTERVAL = 5.0
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
+
+
+class RequestPayloadError(ValueError):
+    """Malformed or oversized JSON request body."""
 
 
 def mf_max() -> int:
@@ -275,6 +280,9 @@ class ManagementServer:
 
     def _chat_reply(self, text: str) -> str:
         p = self.pet
+        service = getattr(p, "assistant", None)
+        if service is not None:
+            return service.chat(text)
         ctx = p.chat_history.get_context(cfg.MEMORY_CONTEXT_SIZE)
         text = (text or "").strip()
         if text:
@@ -470,13 +478,18 @@ class ManagementServer:
         handler.wfile.write(body)
 
     def _read_json(self, handler: BaseHTTPRequestHandler) -> Dict[str, Any]:
-        length = int(handler.headers.get("Content-Length") or 0)
+        try:
+            length = int(handler.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError) as exc:
+            raise RequestPayloadError("invalid Content-Length") from exc
+        if length < 0 or length > MAX_REQUEST_BYTES:
+            raise RequestPayloadError("request body too large")
         raw = handler.rfile.read(length).decode("utf-8") if length > 0 else "{}"
         try:
             data = json.loads(raw or "{}")
             return data if isinstance(data, dict) else {}
-        except Exception:
-            return {}
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise RequestPayloadError("invalid JSON") from exc
 
     def _handle_get(self, handler: BaseHTTPRequestHandler) -> None:
         parsed = urlparse(handler.path)
@@ -554,7 +567,17 @@ class ManagementServer:
         if not self._check_token(handler):
             self._send_json(handler, 401, {"error": "unauthorized"})
             return
-        data = self._read_json(handler)
+        try:
+            data = self._read_json(handler)
+        except RequestPayloadError as exc:
+            code = 413 if "large" in str(exc) else 400
+            if code == 413:
+                # The body may still be unread. Close this HTTP/1.1 connection
+                # after the response instead of attempting to parse leftover
+                # bytes as the next request.
+                handler.close_connection = True
+            self._send_json(handler, code, {"error": str(exc)})
+            return
         p = self.pet
 
         if path == "/api/pet/feed":

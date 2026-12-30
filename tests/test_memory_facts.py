@@ -269,3 +269,36 @@ def test_reset_cursor(facts):
     ex = FactExtractor(FakeAI("- A"), hist, facts, min_new_messages=5)
     ex.reset_cursor()
     assert ex.should_extract() is False
+
+
+def test_extractor_survives_rolling_history_window(facts):
+    ai = FakeAI("- A")
+    hist = FakeHistory(20)
+    ex = FactExtractor(ai, hist, facts, min_new_messages=10)
+    ex.extract_once()
+    # Simulate ChatHistoryManager's max-length crop. New messages replace the
+    # oldest rows, so an integer-only cursor would get stuck at the window end.
+    hist.history = hist.history[12:] + [
+        {"role": "user", "content": f"new{i}"} for i in range(12)
+    ]
+    assert ex.should_extract() is True
+    ex.extract_once()
+    assert ai.calls == 2
+
+
+def test_extractor_does_not_advance_after_ai_failure(facts):
+    class FlakyAI:
+        calls = 0
+
+        def call(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("offline")
+            return "- A"
+
+    ai = FlakyAI()
+    hist = FakeHistory(20)
+    ex = FactExtractor(ai, hist, facts, min_new_messages=5)
+    assert ex.extract_once() == 0
+    assert ex.should_extract() is True
+    assert ex.extract_once() == 1

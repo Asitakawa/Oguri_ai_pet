@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
 import threading
@@ -18,7 +19,7 @@ import pytest
 
 from core import config as cfg
 from core import web_server as ws_mod
-from core.web_server import ManagementServer
+from core.web_server import ManagementServer, RequestPayloadError
 
 
 # ── 隔离：绝不碰真实 data/ 与 .env ────────
@@ -278,6 +279,15 @@ def test_token_is_random_per_instance(tmp_path):
 def test_stop_is_safe_to_call_twice(server):
     server.stop()
     server.stop()  # 不应抛异常
+
+
+def test_read_json_rejects_oversized_body(server):
+    handler = type("Handler", (), {
+        "headers": {"Content-Length": str(ws_mod.MAX_REQUEST_BYTES + 1)},
+        "rfile": io.BytesIO(),
+    })()
+    with pytest.raises(RequestPayloadError, match="large"):
+        server._read_json(handler)
 
 
 # ── 鉴权 ────────────────────────────────

@@ -252,6 +252,7 @@ import json  # noqa: E402
 
 from core.paths import get_data_path  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
+from utils.persistence import atomic_write_json  # noqa: E402
 
 log = get_logger("config")
 
@@ -260,8 +261,7 @@ _SETTINGS_FILE = get_data_path("settings.json")
 
 def _save():
     try:
-        with open(_SETTINGS_FILE, "w", encoding="utf-8") as f:
-            json.dump({
+        atomic_write_json(_SETTINGS_FILE, {
                 "font_family": FONT_FAMILY,
                 "font_size": FONT_SIZE,
                 "memory_context_size": MEMORY_CONTEXT_SIZE,
@@ -271,7 +271,7 @@ def _save():
                 "preset_min_interval": PRESET_MIN_INTERVAL,
                 "preset_max_interval": PRESET_MAX_INTERVAL,
                 "scale": PET_SCALE,
-            }, f, ensure_ascii=False, indent=2)
+            })
     except IOError as e:
         log.warning("设置保存失败: %s", e)
 

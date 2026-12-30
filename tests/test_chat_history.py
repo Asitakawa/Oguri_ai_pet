@@ -15,6 +15,7 @@ def test_add_and_reload(tmp_path):
     assert len(m2) == 2
     assert m2.history[0]["content"] == "你好"
     assert m2.stats["total_messages"] == 2
+    assert all(message.get("id") for message in m2.history)
 
 
 def test_truncate_on_load(tmp_path):

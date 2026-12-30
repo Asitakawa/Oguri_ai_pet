@@ -50,6 +50,12 @@ def test_no_screenshot_when_screen_locked(policy):
     assert p.decide(now) is None
 
 
+def test_no_screenshot_when_foreground_window_unavailable(policy):
+    p, monkeypatch, now = policy
+    _set_window(p, monkeypatch, None)
+    assert p.decide(now) is None
+
+
 def test_throttled_within_min_gap(policy):
     p, monkeypatch, now = policy
     _set_window(p, monkeypatch, win())

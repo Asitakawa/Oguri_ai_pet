@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 from core.paths import get_data_path
 from utils.logger import get_logger
+from utils.persistence import atomic_write_json
 
 log = get_logger("reminder")
 
@@ -84,8 +85,7 @@ class ScheduleManager:
         with self._lock:
             snap = [it.to_dict() for it in self._items]
         try:
-            with open(DATA_FILE, "w", encoding="utf-8") as f:
-                json.dump(snap, f, ensure_ascii=False, indent=2)
+            atomic_write_json(DATA_FILE, snap)
         except IOError as e:
             log.warning("安排表保存失败: %s", e)
 
