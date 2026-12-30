@@ -74,3 +74,8 @@ def test_low_state_repeats_after_cooldown(status):
     assert status._should_notify("_hunger_low", 10.0, 30.0, t + 60) is False
     later = t + cfg.LOW_STATE_REPEAT_INTERVAL + 1
     assert status._should_notify("_hunger_low", 10.0, 30.0, later) is True
+
+
+def test_stop_sets_interrupt_event(status):
+    status.stop()
+    assert status._stop_event.is_set()

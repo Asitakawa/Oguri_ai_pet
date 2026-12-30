@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import threading
-import time
 import uuid
 from datetime import datetime, timedelta
 
@@ -65,6 +64,7 @@ class ScheduleManager:
     def __init__(self, pet):
         self.pet = pet
         self._lock = threading.Lock()
+        self._stop_event = threading.Event()
         self._items = []
         self._running = True
         self._load()
@@ -224,6 +224,7 @@ class ScheduleManager:
     # ── 调度 ────────────────────────────────
     def stop(self):
         self._running = False
+        self._stop_event.set()
 
     def _scheduler(self):
         while self._running:
@@ -241,7 +242,7 @@ class ScheduleManager:
                         self._fire(it)
             except Exception as e:
                 log.warning("调度异常: %s", e)
-            time.sleep(CHECK_INTERVAL)
+            self._stop_event.wait(CHECK_INTERVAL)
 
     def _should_fire(self, it: "ScheduleItem", now) -> bool:
         if it.trigger_at:

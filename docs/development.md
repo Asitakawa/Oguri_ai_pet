@@ -80,8 +80,8 @@ web/     管理面板前端：零框架 TS
 | 线程 | 职责 | 约束 |
 |------|------|------|
 | Tk 主线程 | 所有窗口、控件、`after` 回调 | **唯一可以碰 Tk 的线程** |
-| `PetStatus._loop` | 饱腹/活力数值 | 回调里必须用 `root.after(0, ...)` 回到主线程 |
-| `ScheduleManager._scheduler` | 安排表轮询 | 同上（`_fire` 已用 `root.after`） |
+| `PetStatus._loop` | 饱腹/活力数值 | 回调里必须用 `root.after(0, ...)` 回到主线程；停止时设置 `Event` |
+| `ScheduleManager._scheduler` | 安排表轮询 | 同上（`_fire` 已用 `root.after`）；停止时设置 `Event` |
 | `chat_history` 防抖写盘 | `threading.Timer` | 只碰文件与锁 |
 | `ManagementServer` | `ThreadingHTTPServer`，每个请求一个线程 | **任何 Tk 操作都必须 `root.after(...)` 转发** |
 | `TaskRunner` | 受限线程池，处理聊天、截图和长期记忆任务 | 使用逻辑 key 去重；退出时调用 `shutdown()` |

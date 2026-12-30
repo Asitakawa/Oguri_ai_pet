@@ -26,6 +26,7 @@ class PetStatus:
     def __init__(self, path: str | None = None, *, autostart: bool = True,
                  companion=None) -> None:
         self._lock = threading.Lock()
+        self._stop_event = threading.Event()
         self._path = path or get_data_path(FILE_NAME)
         self._running = True
         self._companion = companion
@@ -88,11 +89,13 @@ class PetStatus:
     # ── 生命周期 ──────────────────────────
     def stop(self) -> None:
         self._running = False
+        self._stop_event.set()
         self.save()
 
     def _loop(self) -> None:
         while self._running:
-            time.sleep(cfg.STATUS_UPDATE_INTERVAL)
+            if self._stop_event.wait(cfg.STATUS_UPDATE_INTERVAL):
+                break
             with self._lock:
                 elapsed = time.time() - self._last_update
                 minutes = elapsed / 60
