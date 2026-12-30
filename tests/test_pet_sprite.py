@@ -23,6 +23,17 @@ def test_split_sprite_sheet_rejects_invalid_dimensions():
         PetSprite.split_sprite_sheet(Image.new("RGBA", (91, 90)))
 
 
+def test_validate_sprite_sheet_rejects_empty_frame_and_reports_metadata():
+    sheet = Image.new("RGBA", (48, 48), (20, 20, 20, 255))
+    info = PetSprite.validate_sprite_sheet(sheet)
+    assert info["frameWidth"] == 16 and info["frameHeight"] == 16
+    empty = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+    with pytest.raises(ValueError, match="空帧"):
+        PetSprite.validate_sprite_sheet(empty)
+    with pytest.raises(ValueError, match="RGBA"):
+        PetSprite.validate_sprite_sheet(Image.new("RGB", (48, 48), (20, 20, 20)))
+
+
 def test_set_image_reports_missing_action_without_touching_label():
     class Label:
         def __init__(self):

@@ -80,8 +80,9 @@ class PetSprite:
         sheet_path = os.path.join(pic_dir, "sprite_sheet.png")
         if os.path.exists(sheet_path):
             try:
-                sheet = Image.open(sheet_path).convert("RGBA")
-                self._raw_images.update(self.split_sprite_sheet(sheet))
+                sheet = Image.open(sheet_path)
+                self.validate_sprite_sheet(sheet)
+                self._raw_images.update(self.split_sprite_sheet(sheet.convert("RGBA")))
             except (OSError, ValueError) as e:
                 print(f"加载九宫格图片失败: {e}")
         for name in ["click", "stay", "touch", "talk"]:
@@ -95,6 +96,27 @@ class PetSprite:
                 print(f"图片不存在: {path}")
         self.images = self.build(pet_size)
         self.current_img = self.images.get("stay", self._default_image(pet_size))
+
+    @staticmethod
+    def validate_sprite_sheet(sheet, columns: int = 3, rows: int = 3):
+        """Validate a generated action sheet before it enters the UI cache."""
+        if sheet.mode != "RGBA":
+            raise ValueError("九宫格图片必须是 RGBA")
+        if sheet.width < columns * 16 or sheet.height < rows * 16:
+            raise ValueError("九宫格每帧至少需要 16 像素")
+        if sheet.width % columns or sheet.height % rows:
+            raise ValueError("九宫格图片尺寸必须能被 3 整除")
+        frames = PetSprite.split_sprite_sheet(sheet, columns, rows)
+        empty = [name for name, frame in frames.items() if frame.getchannel("A").getbbox() is None]
+        if empty:
+            raise ValueError(f"九宫格存在空帧: {', '.join(empty)}")
+        return {
+            "width": sheet.width,
+            "height": sheet.height,
+            "frameWidth": sheet.width // columns,
+            "frameHeight": sheet.height // rows,
+            "actions": list(frames),
+        }
 
     @staticmethod
     def split_sprite_sheet(sheet, columns: int = 3, rows: int = 3):
