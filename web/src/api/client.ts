@@ -1,6 +1,7 @@
 import type { GameInfo, HistoryPage, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
 
 const TOKEN_KEY = "mgmt_token";
+const REQUEST_TIMEOUT_MS = 15000;
 
 /** 带 HTTP 状态码的错误：让视图能区分「桌宠没开」和「token 失效」 */
 export class ApiError extends Error {
@@ -18,6 +19,7 @@ export function describeError(e: unknown): string {
     if (e.status === 401 || e.status === 403) {
       return "访问令牌已失效：桌宠每次启动都会更换地址与 token，请从桌宠右键菜单重新打开管理面板";
     }
+    if (e.status === 408) return "请求超时：请确认桌宠仍在运行";
     return `请求失败（HTTP ${e.status}）`;
   }
   return "无法连接到桌宠服务：请确认桌宠正在运行";
@@ -40,9 +42,24 @@ function getToken(): string {
   return sessionStorage.getItem(TOKEN_KEY) ?? "";
 }
 
+async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (e) {
+    if ((e as DOMException)?.name === "AbortError") {
+      throw new ApiError(408, "request timeout");
+    }
+    throw e;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getToken();
-  const res = await fetch(path, {
+  const res = await fetchWithTimeout(path, {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -65,7 +82,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 async function requestText(path: string, init: RequestInit = {}): Promise<string> {
   const token = getToken();
-  const res = await fetch(path, {
+  const res = await fetchWithTimeout(path, {
     ...init,
     headers: {
       ...(token ? { "X-Management-Token": token } : {}),
