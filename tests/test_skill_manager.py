@@ -105,6 +105,26 @@ def test_execute_rejects_missing_required_parameters(tmp_path, monkeypatch):
     assert manager.execute("required", '{"city":"深圳"}') == "深圳"
 
 
+def test_declared_parameter_types_are_normalized_and_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    d = tmp_path / "typed"
+    (d / "scripts").mkdir(parents=True)
+    (d / "SKILL.md").write_text(
+        "---\nname: typed\ndescription: 类型\n---\n\n"
+        "| 参数 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n"
+        "| count | integer | 是 | 次数 |\n| enabled | boolean | 是 | 开关 |\n",
+        encoding="utf-8",
+    )
+    (d / "scripts" / "helper.py").write_text(
+        "def execute(count, enabled):\n    return f'{count}:{enabled}:{type(count).__name__}'\n",
+        encoding="utf-8",
+    )
+    manager = SkillManager(DummyPet())
+    assert manager.execute("typed", '{"count":"3","enabled":"是"}') == "3:True:int"
+    assert "类型错误" in manager.execute("typed", '{"count":"3.5","enabled":true}')
+
+
 def test_zip_import_rejects_path_traversal(tmp_path, monkeypatch):
     monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path / "skills"))
     monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))

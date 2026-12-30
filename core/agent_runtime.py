@@ -38,15 +38,27 @@ class AgentEvent:
 class AgentEventBus:
     """Bounded in-memory event history for the local dashboard."""
 
-    def __init__(self, max_events: int = 200) -> None:
+    def __init__(self, max_events: int = 200, store: Any = None) -> None:
         self._events = deque(maxlen=max_events)
         self._lock = threading.Lock()
+        self._store = store
 
     def emit(self, event: AgentEvent) -> None:
         with self._lock:
             self._events.append(event)
+        if self._store is not None:
+            try:
+                self._store.append(event)
+            except Exception:
+                # Disk observability must never break an Agent request.
+                return
 
     def recent(self, limit: int = 50) -> List[dict]:
+        if self._store is not None:
+            try:
+                return self._store.recent(limit)
+            except Exception:
+                pass
         with self._lock:
             events = list(self._events)[-max(1, min(200, limit)):]
         return [event.to_dict() for event in reversed(events)]

@@ -147,6 +147,7 @@ class SkillManager:
                         "type": "object",
                         "properties": props,
                         "required": required,
+                        "additionalProperties": False,
                     },
                 },
             })
@@ -166,6 +167,10 @@ class SkillManager:
             missing = self._missing_parameters(sk, kwargs)
             if missing:
                 return f"技能缺少必填参数: {', '.join(missing)}"
+            try:
+                kwargs = self._normalize_parameters(sk, kwargs)
+            except ValueError as exc:
+                return str(exc)
             if sk.get("isolated"):
                 allowed = {p.get("name") for p in sk.get("parameters", [])}
                 filtered = {k: v for k, v in kwargs.items() if k in allowed}
@@ -205,6 +210,44 @@ class SkillManager:
             if name not in arguments or arguments[name] is None
             or (isinstance(arguments[name], str) and not arguments[name].strip())
         )
+
+    @staticmethod
+    def _normalize_parameters(skill, arguments):
+        """Normalize declared JSON parameters before a skill is executed."""
+        result = dict(arguments)
+        for param in skill.get("parameters", []):
+            name = param.get("name")
+            if not name or name not in result or result[name] is None:
+                continue
+            kind = str(param.get("type", "string")).strip().lower()
+            value = result[name]
+            try:
+                if kind in {"string", "str", "text"}:
+                    if not isinstance(value, str):
+                        raise TypeError
+                elif kind in {"integer", "int"}:
+                    if isinstance(value, bool):
+                        raise TypeError
+                    converted = int(value)
+                    if isinstance(value, float) and value != converted:
+                        raise TypeError
+                    result[name] = converted
+                elif kind in {"number", "float"}:
+                    if isinstance(value, bool):
+                        raise TypeError
+                    result[name] = float(value)
+                elif kind in {"boolean", "bool"}:
+                    if isinstance(value, bool):
+                        continue
+                    if isinstance(value, str) and value.strip().lower() in {"true", "yes", "是", "1"}:
+                        result[name] = True
+                    elif isinstance(value, str) and value.strip().lower() in {"false", "no", "否", "0"}:
+                        result[name] = False
+                    else:
+                        raise TypeError
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(f"技能参数类型错误: {name} 应为 {kind}")
+        return result
 
     def list_skills(self):
         with self._lock:

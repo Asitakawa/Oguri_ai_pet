@@ -12,6 +12,7 @@ import webbrowser
 from tkinter import Menu, messagebox
 
 from core import config as cfg
+from core.agent_event_store import AgentEventStore
 from core.agent_runtime import AgentEventBus, AgentRuntime
 from core.ai_client import AIClient
 from core.assistant_service import ConversationService
@@ -55,7 +56,9 @@ class KurumiPet(AnimationMixin):
         self.ai = AIClient(facts=self.memory_facts)
         self.schedule_manager = ScheduleManager(self)
         self.skill_manager = SkillManager(self)
-        self.agent_events = AgentEventBus()
+        self.agent_events = AgentEventBus(
+            store=AgentEventStore(get_data_path("agent_events.db"))
+        )
         self.assistant = ConversationService(
             self.chat_history,
             self.ai,
