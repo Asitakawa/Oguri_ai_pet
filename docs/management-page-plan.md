@@ -149,7 +149,7 @@ flowchart LR
 
 - 状态：GET /api/status；SSE /api/events（饱腹/活力/游戏/技能变化）
 - Agent：GET /api/agent/events、GET /api/agent/requests、SSE /api/agent/events/stream、DELETE /api/agent/events
-- 聊天：GET /api/history（?q= 搜索）、POST /api/chat、DELETE /api/history、GET /api/history/export
+- 聊天：GET /api/history（?q= 搜索）、POST /api/chat、DELETE /api/chat/current（取消当前请求）、DELETE /api/history、GET /api/history/export
 - 长期记忆：GET/POST/DELETE /api/memory、GET /api/memory/export
 - 游戏：GET /api/games、POST /api/games/{key}/toggle、POST /api/games/{key}/start|stop
 - 技能：GET /api/skills、GET /api/skills/{name}（详情+SKILL.md）、POST /api/skills/{name}/toggle、POST /api/skills/{name}/execute、DELETE /api/skills/{name}、POST /api/skills/import
