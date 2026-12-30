@@ -259,6 +259,7 @@ git ls-files --eol core/skill_system/manager.py
 | `test_agent_runtime.py` | 8 | 请求生命周期、会话 ID、工具适配、权限确认、取消和错误事件 |
 | `test_agent_events_api.py` | 8 | SQLite 事件持久化、聚合、清理和订阅 |
 | `test_pet_sprite.py` | 4 | 九宫格动作帧切分、完整性校验与缺失动作兜底 |
+| `test_sprite_sheet_tool.py` | 2 | 九宫格素材命令行校验 |
 
 整套约 9 秒跑完，当前共 345 个测试。**仍然没有测试覆盖**：`ui/` 各窗口模块（需要真实 Tk）。
 
