@@ -151,6 +151,7 @@ export const Settings: View = {
           <span class="memory-state">开机自动启动小栗帽</span>
         </div>
         <p class="mem-hint">数据目录：<code id="data-dir">—</code></p>
+        <p class="mem-hint" id="storage-status">数据库状态加载中…</p>
         <div class="row-end">
           <span class="form-msg" id="proc-msg"></span>
           <button class="btn" data-action="restart">重启桌宠</button>
@@ -480,6 +481,12 @@ export const Settings: View = {
         autoCb.disabled = !s.systemExtra.autostartSupported;
       }
       setTextById("data-dir", s.systemExtra.dataDir || "未知");
+      const storage = s.systemExtra.storage || {};
+      const dbStates = ["chatHistory", "memoryFacts", "agentEvents"].map((key) => {
+        const item = storage[key];
+        return item ? `${item.filename} ${item.exists ? "已就绪" : "待创建"}` : `${key} 未知`;
+      });
+      setTextById("storage-status", `本地数据库：${dbStates.join(" · ")}`);
       el<HTMLInputElement>("auto-start")?.addEventListener("change", async (e) => {
         const on = (e.target as HTMLInputElement).checked;
         try {

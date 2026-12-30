@@ -260,8 +260,29 @@ class ManagementServer:
                 "autostart": _autostart_enabled(),
                 "autostartSupported": os.name == "nt",
                 "dataDir": _data_dir(),
+                "storage": self._storage_payload(),
             },
         }
+
+    @staticmethod
+    def _storage_payload() -> Dict[str, dict]:
+        """Expose file metadata only, never local data contents."""
+        base = _data_dir()
+        result = {}
+        for key, filename in (
+            ("chatHistory", "chat_history.db"),
+            ("memoryFacts", "facts.db"),
+            ("agentEvents", "agent_events.db"),
+            ("legacyChatHistory", "chat_history.json"),
+            ("legacyMemoryFacts", "facts.json"),
+        ):
+            path = os.path.join(base, filename) if base else ""
+            try:
+                result[key] = {"filename": filename, "exists": bool(path and os.path.isfile(path)),
+                               "bytes": os.path.getsize(path) if os.path.isfile(path) else 0}
+            except OSError:
+                result[key] = {"filename": filename, "exists": False, "bytes": 0}
+        return result
 
     def _font_families(self) -> List[str]:
         try:

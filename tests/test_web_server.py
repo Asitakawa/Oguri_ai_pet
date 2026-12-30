@@ -513,6 +513,8 @@ def test_settings_payload_structure(client):
     assert code == 200
     for section in ("api", "system", "font", "pet"):
         assert section in data
+    assert "storage" in data["systemExtra"]
+    assert data["systemExtra"]["storage"]["chatHistory"]["filename"] == "chat_history.db"
     assert data["api"]["provider"] == "deepseek"
     assert data["api"]["keyConfigured"] is True
     assert data["api"]["providers"], "应下发厂商列表"
