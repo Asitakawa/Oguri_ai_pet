@@ -78,6 +78,15 @@ def test_add_search_remove(tmp_path, monkeypatch):
     assert len(m.list_active()) == 1
 
 
+def test_complete_moves_item_to_archive(tmp_path, monkeypatch):
+    m = _manager(tmp_path, monkeypatch)
+    it = m.add("daily", 8, 0, "晨跑")
+    completed = m.complete(it.id)
+    assert completed is it
+    assert m.list_active() == []
+    assert m.list_archive() == [it]
+
+
 def test_schedule_item_desc(tmp_path, monkeypatch):
     assert ScheduleItem(id="1", type="daily", hour=8, minute=5).desc() == "每天08:05"
     assert ScheduleItem(id="2", type="weekly", days=[5, 6], hour=9, minute=0).desc() == "每周末09:00"

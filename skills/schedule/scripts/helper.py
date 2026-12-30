@@ -78,7 +78,7 @@ def execute(action="add", title=None, delay_minutes=None,
             if _is_all(number):
                 active = sm.list_active()
                 for it in active:
-                    sm.remove(it.id)
+                    sm.complete(it.id)
                 return f"已标记完成全部 {len(active)} 条安排" if active else "当前没有待完成的安排"
             return f"无效编号: {number}"
         if idx < 1:
@@ -87,8 +87,8 @@ def execute(action="add", title=None, delay_minutes=None,
         j = idx - 1
         if 0 <= j < len(active):
             it = active[j]
-            sm.remove(it.id)
-            return f"已标记完成: {it.title}"
+            completed = sm.complete(it.id)
+            return f"已标记完成: {completed.title}" if completed else f"第{number}个不存在"
         return f"第{number}个不存在"
 
     # 添加

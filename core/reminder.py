@@ -125,6 +125,20 @@ class ScheduleManager:
             self._items = [it for it in self._items if it.id != rid]
         self._save()
 
+    def complete(self, rid):
+        """Move an active item to the completed archive."""
+        with self._lock:
+            for item in self._items:
+                if item.id == rid and item.enabled:
+                    item.enabled = False
+                    item.last_fired = datetime.now().isoformat()
+                    snapshot = item
+                    break
+            else:
+                return None
+        self._save()
+        return snapshot
+
     def remove_by_index(self, index, source=None):
         src = source if source is not None else self.list_active()
         if 0 <= index < len(src):
