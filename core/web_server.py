@@ -16,6 +16,7 @@ import secrets
 import tempfile
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, unquote, urlparse
@@ -118,6 +119,7 @@ class ManagementServer:
         self._thread: Optional[threading.Thread] = None
         self._chat_cancel_lock = threading.Lock()
         self._active_chat_cancel: Optional[threading.Event] = None
+        self._chat_session_id = uuid.uuid4().hex
 
     # ---------- 生命周期 ----------
     def start(self) -> bool:
@@ -340,7 +342,7 @@ class ManagementServer:
             pass
         try:
             r, _ = runtime.ask(text or "看看屏幕", False, history_context=ctx,
-                               cancel_event=runtime_cancel)
+                               cancel_event=runtime_cancel, session_id=self._chat_session_id)
         finally:
             with self._chat_cancel_lock:
                 if self._active_chat_cancel is cancel_event:

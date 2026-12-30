@@ -426,6 +426,7 @@ def test_chat_fallback_runtime_records_agent_events(client, server):
     assert [event["kind"] for event in server.pet.agent_events.recent()] == [
         "request.completed", "request.started"
     ]
+    assert server.pet.agent_events.recent()[1]["payload"]["sessionId"]
 
 
 def test_chat_cancel_endpoint_marks_active_request(client, server):
