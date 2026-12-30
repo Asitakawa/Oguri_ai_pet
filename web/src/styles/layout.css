@@ -419,6 +419,28 @@
 }
 .stat span { font-size: 12px; color: var(--c-ash-dark); }
 
+/* ========== Agent activity ========== */
+.dash-activity { margin-top: 18px; }
+.activity-hint { margin-left: auto; color: var(--c-ash-dark); font-size: 12px; }
+.activity-list { display: grid; gap: 2px; }
+.activity-row {
+  display: grid;
+  grid-template-columns: 18px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  font-size: 12px;
+}
+.activity-kind { color: var(--c-mint-deep); font-size: 16px; text-align: center; }
+.activity-row.failed .activity-kind,
+.activity-row.failed .activity-label { color: var(--danger-text); }
+.activity-label { color: var(--c-text-strong); }
+.activity-id, .activity-row time { color: var(--c-ash-dark); font-variant-numeric: tabular-nums; }
+.activity-empty { padding: 10px 8px; color: var(--c-ash-dark); font-size: 12px; }
+
 /* ========== Placeholder ========== */
 .view-placeholder {
   min-height: 60vh;

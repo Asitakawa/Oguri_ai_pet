@@ -1,8 +1,10 @@
 import { gsap } from "gsap";
 import type { Ctx, View } from "./types";
+import type { AgentEvent } from "../api/types";
 import { api, describeError, openLogStream } from "../api/client";
 import { ringHTML, ringUpdate } from "../components/StatusRing";
 import { cardHTML } from "../components/GlassCard";
+import { escapeHtml } from "../utils";
 
 function fmtUptime(sec: number): string {
   const h = Math.floor(sec / 3600);
@@ -10,8 +12,25 @@ function fmtUptime(sec: number): string {
   return `${h} 小时 ${m} 分`;
 }
 
+function fmtAgentEvent(event: AgentEvent): string {
+  const labels: Record<string, string> = {
+    "request.started": "开始请求",
+    "request.completed": "请求完成",
+    "request.cancelled": "请求取消",
+    "request.failed": "请求失败",
+  };
+  return labels[event.kind] ?? event.kind;
+}
+
+function fmtEventTime(timestamp: number): string {
+  const date = new Date(timestamp * 1000);
+  if (Number.isNaN(date.getTime())) return "--:--:--";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 let unsub: (() => void) | null = null;
 let closeLog: (() => void) | null = null;
+let closeActivity: (() => void) | null = null;
 let terminalCollapsed = false;
 
 /** 终端滚动缓冲区上限（DOM 行数） */
@@ -82,6 +101,10 @@ export const Dashboard: View = {
             <div class="stat"><b id="dash-online">${s.connected ? "在线" : "离线"}</b><span>桌宠连接</span></div>
           </div>`)}
       </section>
+      <section class="glass-card dash-activity">
+        <header class="card-head"><h3>Agent 活动</h3><span class="activity-hint">最近请求</span></header>
+        <div class="activity-list" id="agent-activity-list"><div class="activity-empty">等待下一次请求…</div></div>
+      </section>
       <section class="glass-card dash-terminal" id="dash-terminal">
         <header class="term-head">
           <div class="term-title">
@@ -112,6 +135,32 @@ export const Dashboard: View = {
     unsub = null;
     closeLog?.();
     closeLog = null;
+    closeActivity?.();
+    closeActivity = null;
+
+    let activityTimer: number | undefined;
+    const activityList = document.getElementById("agent-activity-list");
+    const renderActivity = (events: AgentEvent[]) => {
+      if (!activityList) return;
+      activityList.innerHTML = events.length
+        ? events.slice(0, 8).map((event) => `
+          <div class="activity-row ${event.kind.endsWith("failed") ? "failed" : ""}">
+            <span class="activity-kind">${event.kind.endsWith("failed") ? "!" : "•"}</span>
+            <span class="activity-label">${escapeHtml(fmtAgentEvent(event))}</span>
+            <span class="activity-id">${escapeHtml(event.requestId.slice(0, 8))}</span>
+            <time>${fmtEventTime(event.timestamp)}</time>
+          </div>`).join("")
+        : '<div class="activity-empty">等待下一次请求…</div>';
+    };
+    const refreshActivity = () => {
+      void api.getAgentEvents(30).then(({ events }) => renderActivity(events)).catch(() => undefined);
+    };
+    refreshActivity();
+    activityTimer = window.setInterval(refreshActivity, 2500);
+    closeActivity = () => {
+      if (activityTimer !== undefined) window.clearInterval(activityTimer);
+      activityTimer = undefined;
+    };
 
     // ---- 实时终端 ----
     gsap.from(".dash-terminal", { opacity: 0, y: 16, duration: 0.4, delay: 0.2, ease: "power2.out" });
@@ -313,6 +362,8 @@ export const Dashboard: View = {
   unmount() {
     closeLog?.();
     closeLog = null;
+    closeActivity?.();
+    closeActivity = null;
     unsub?.();
     unsub = null;
   },

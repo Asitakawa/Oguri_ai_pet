@@ -1,4 +1,4 @@
-import type { GameInfo, HistoryPage, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
+import type { AgentEvent, GameInfo, HistoryPage, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
 
 const TOKEN_KEY = "mgmt_token";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -99,6 +99,9 @@ export const api = {
   },
   getLogs(lines = 200): Promise<LogPayload> {
     return request(`/api/logs?lines=${lines}`);
+  },
+  getAgentEvents(limit = 30): Promise<{ events: AgentEvent[] }> {
+    return request(`/api/agent/events?limit=${Math.max(1, Math.min(200, limit))}`);
   },
   feed() {
     return request<import("./types").StatusPayload>("/api/pet/feed", { method: "POST" });

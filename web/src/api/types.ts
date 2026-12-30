@@ -118,6 +118,13 @@ export interface LogPayload {
   offset: number;
 }
 
+export interface AgentEvent {
+  kind: string;
+  requestId: string;
+  timestamp: number;
+  payload: Record<string, unknown>;
+}
+
 export interface MemoryFact {
   id: string;
   text: string;

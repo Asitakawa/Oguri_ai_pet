@@ -19,6 +19,7 @@ import pytest
 
 from core import config as cfg
 from core import web_server as ws_mod
+from core.agent_runtime import AgentEvent, AgentEventBus
 from core.web_server import ManagementServer, RequestPayloadError
 
 
@@ -178,6 +179,7 @@ class FakePet:
         self.ai = FakeAI()
         self.skill_manager = FakeSkillManager()
         self.game_manager = FakeGameManager()
+        self.agent_events = AgentEventBus()
         self.root = FakeRoot()
         self.start_time = 1_000_000.0
         self.min_auto_reply_time = 60
@@ -333,6 +335,17 @@ def test_status_counts_chat_rounds(server):
     server.pet.chat_history.stats["total_messages"] = 7
     _, data = Client(server).json("GET", "/api/status")
     assert data["chatRounds"] == 3  # 7 // 2
+
+
+def test_agent_events_returns_recent_lifecycle_trace(client, server):
+    server.pet.agent_events.emit(AgentEvent("request.started", "r1", timestamp=1))
+    server.pet.agent_events.emit(AgentEvent("request.completed", "r1", timestamp=2,
+                                            payload={"reply_chars": 4}))
+    code, data = client.json("GET", "/api/agent/events?limit=1")
+    assert code == 200
+    assert len(data["events"]) == 1
+    assert data["events"][0]["kind"] == "request.completed"
+    assert data["events"][0]["payload"] == {"reply_chars": 4}
 
 
 def test_status_survives_pet_missing_attrs(tmp_path):
