@@ -142,6 +142,14 @@ def test_sqlite_memory_store_persists_and_imports_legacy(tmp_path):
     assert [fact["text"] for fact in reopened.list_all()] == ["喜欢乌冬面", "常用深色主题"]
 
 
+def test_sqlite_memory_import_fills_missing_legacy_metadata(tmp_path):
+    legacy = tmp_path / "facts.json"
+    legacy.write_text(json.dumps({"facts": [{"text": "旧格式事实"}]}, ensure_ascii=False), encoding="utf-8")
+    memory = MemoryFacts(str(tmp_path / "facts.db"), legacy_path=str(legacy))
+    fact = memory.list_all()[0]
+    assert fact["id"] and fact["source"] == "chat" and "created_at" in fact
+
+
 def test_disabled_blocks_extraction(facts):
     class DummyAI:
         def call(self, *a, **k):

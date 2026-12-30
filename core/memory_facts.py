@@ -142,9 +142,18 @@ class MemoryFacts:
         items = raw.get("facts", [])
         if not isinstance(items, list):
             raise ValueError("facts must be a list")
+        facts = []
+        for value in items:
+            if not isinstance(value, dict) or not value.get("text"):
+                continue
+            item = dict(value)
+            item.setdefault("id", uuid.uuid4().hex[:10])
+            item.setdefault("source", "chat")
+            item.setdefault("created_at", "")
+            facts.append(item)
         return {
             "enabled": bool(raw.get("enabled", DEFAULT_ENABLED)),
-            "facts": [f for f in items if isinstance(f, dict) and f.get("text")],
+            "facts": facts,
         }
 
     def save(self) -> None:
