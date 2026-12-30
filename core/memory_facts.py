@@ -15,6 +15,9 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+import json
+import os
+import sqlite3
 from typing import List, Optional
 
 from core.paths import get_data_path
@@ -29,13 +32,77 @@ MAX_FACT_CHARS = 60     # 单条fact 的长度上限，防止模型写小作文
 DEFAULT_ENABLED = True
 
 
+class _SQLiteFactsStore:
+    """Tiny repository used for the opt-in SQLite memory format."""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._lock = threading.Lock()
+        parent = os.path.dirname(os.path.abspath(path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS memory_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS memory_facts ("
+                "id TEXT PRIMARY KEY, text TEXT NOT NULL, source TEXT NOT NULL, created_at TEXT NOT NULL)"
+            )
+
+    def _connect(self):
+        connection = sqlite3.connect(self.path, timeout=5)
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        return connection
+
+    def load(self, decoder):
+        with self._lock, self._connect() as connection:
+            setting = connection.execute(
+                "SELECT value FROM memory_settings WHERE key = 'enabled'"
+            ).fetchone()
+            rows = connection.execute(
+                "SELECT id, text, source, created_at FROM memory_facts ORDER BY rowid"
+            ).fetchall()
+        raw = {
+            "enabled": setting is None or setting[0] == "1",
+            "facts": [
+                {"id": fact_id, "text": text, "source": source, "created_at": created_at}
+                for fact_id, text, source, created_at in rows
+            ],
+        }
+        return decoder(raw)
+
+    def save(self, snapshot) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "INSERT INTO memory_settings(key, value) VALUES ('enabled', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                ("1" if snapshot.get("enabled", DEFAULT_ENABLED) else "0",),
+            )
+            connection.execute("DELETE FROM memory_facts")
+            connection.executemany(
+                "INSERT INTO memory_facts(id, text, source, created_at) VALUES (?, ?, ?, ?)",
+                [
+                    (str(item["id"]), str(item["text"]), str(item.get("source", "chat")),
+                     str(item.get("created_at", "")))
+                    for item in snapshot.get("facts", [])
+                ],
+            )
+
+
 class MemoryFacts:
     """线程安全的事实库。"""
 
-    def __init__(self, path: Optional[str] = None, companion=None) -> None:
+    def __init__(self, path: Optional[str] = None, companion=None, legacy_path: Optional[str] = None) -> None:
         self._path = path or get_data_path(FILE_NAME)
-        self._store = JsonStore(self._path, lambda: {"enabled": DEFAULT_ENABLED, "facts": []},
-                                name=FILE_NAME)
+        self._legacy_path = legacy_path
+        self._sqlite = self._path.lower().endswith((".db", ".sqlite", ".sqlite3"))
+        self._store = (
+            _SQLiteFactsStore(self._path)
+            if self._sqlite
+            else JsonStore(self._path, lambda: {"enabled": DEFAULT_ENABLED, "facts": []}, name=FILE_NAME)
+        )
         self._lock = threading.Lock()
         self._companion = companion
         self._facts: List[dict] = []
@@ -49,8 +116,24 @@ class MemoryFacts:
         except Exception as e:
             log.warning("长期记忆读取失败: %s", e)
             return
+        if self._sqlite and not raw["facts"] and self._legacy_path:
+            raw = self._import_legacy(raw)
         self._enabled = raw["enabled"]
         self._facts = raw["facts"]
+
+    def _import_legacy(self, raw):
+        if not os.path.isfile(self._legacy_path):
+            return raw
+        try:
+            with open(self._legacy_path, "r", encoding="utf-8") as handle:
+                legacy = self._decode(json.load(handle))
+            if legacy["facts"] or legacy["enabled"] != DEFAULT_ENABLED:
+                self._store.save(legacy)
+                log.info("已将旧版长期记忆导入 SQLite: %s", self._legacy_path)
+                return legacy
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            log.warning("旧版长期记忆导入失败: %s", exc)
+        return raw
 
     @staticmethod
     def _decode(raw):

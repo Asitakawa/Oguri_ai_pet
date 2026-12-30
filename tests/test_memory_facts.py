@@ -125,6 +125,23 @@ def test_enabled_persists(tmp_path):
     assert MemoryFacts(path).enabled is False
 
 
+def test_sqlite_memory_store_persists_and_imports_legacy(tmp_path):
+    legacy = tmp_path / "facts.json"
+    legacy.write_text(json.dumps({
+        "enabled": False,
+        "facts": [{"id": "old", "text": "喜欢乌冬面", "source": "chat", "created_at": "t"}],
+    }, ensure_ascii=False), encoding="utf-8")
+    db = tmp_path / "facts.db"
+    memory = MemoryFacts(str(db), legacy_path=str(legacy))
+    assert memory.enabled is False
+    assert memory.list_all()[0]["text"] == "喜欢乌冬面"
+    memory.set_enabled(True)
+    memory.add("常用深色主题", source="manual")
+    reopened = MemoryFacts(str(db))
+    assert reopened.enabled is True
+    assert [fact["text"] for fact in reopened.list_all()] == ["喜欢乌冬面", "常用深色主题"]
+
+
 def test_disabled_blocks_extraction(facts):
     class DummyAI:
         def call(self, *a, **k):

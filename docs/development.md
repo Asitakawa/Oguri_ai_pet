@@ -109,10 +109,11 @@ web/     管理面板前端：零框架 TS
 | `pet_state.json` | `pet_state` | 饱腹/活力 + `saved_at`，用于离线衰减 |
 | `companion.json` | `companion` | 陪伴统计，跨会话累加 |
 | `facts.json` | `memory_facts` | 长期记忆（含总开关） |
+| `facts.db` | `memory_facts` | SQLite 长期记忆，首次启动从旧 `facts.json` 导入 |
 | `reminders.json` | `reminder` | 安排表 |
 | `skills_config.json` / `games.json` | `skill_manager` / `GameManager` | 开关 |
 
-JSON 数据由 `utils.json_store.JsonStore` 统一读写，文本配置仍使用
+除已迁移到 SQLite 的 `facts.db` 外，JSON 数据由 `utils.json_store.JsonStore` 统一读写，文本配置仍使用
 `utils.persistence.atomic_write_text`。写入经过临时文件 + `os.replace`，桌宠被强杀时不会留下半截 JSON。
 读取遇到损坏文档会把原文件移动到同目录的 `.corrupt.<时间戳>` 备份，再使用模块默认值启动，方便恢复数据。
 
