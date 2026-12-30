@@ -25,7 +25,8 @@ function fmtAgentEvent(event: AgentEvent): string {
   };
   const label = labels[event.kind] ?? event.kind;
   const name = typeof event.payload.name === "string" ? event.payload.name : "";
-  return name ? `${label} · ${name}` : label;
+  const duration = typeof event.payload.duration_ms === "number" ? ` · ${Math.round(event.payload.duration_ms)}ms` : "";
+  return name ? `${label} · ${name}${duration}` : `${label}${duration}`;
 }
 
 function fmtEventTime(timestamp: number): string {

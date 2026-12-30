@@ -192,6 +192,7 @@ class AgentRuntime:
             history_context: Optional[List[dict]] = None,
             cancel_event: Optional[threading.Event] = None):
         request_id = uuid.uuid4().hex
+        started = time.perf_counter()
         self._emit("request.started", request_id, {
             "with_screenshot": bool(with_screenshot),
             "history_size": len(history_context or []),
@@ -209,13 +210,19 @@ class AgentRuntime:
             result = self.ai.ask(user_message, with_screenshot, **ask_kwargs)
             self._emit("request.completed", request_id, {
                 "reply_chars": len(result[0]) if result and result[0] else 0,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             })
             return result
         except RequestCancelled:
-            self._emit("request.cancelled", request_id)
+            self._emit("request.cancelled", request_id, {
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            })
             raise
         except Exception as exc:
-            self._emit("request.failed", request_id, {"error_type": type(exc).__name__})
+            self._emit("request.failed", request_id, {
+                "error_type": type(exc).__name__,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            })
             raise
 
     def _tool_executor(self, request_id: str) -> Callable[[str, str], str]:

@@ -44,6 +44,7 @@ def test_runtime_emits_safe_lifecycle_events():
     assert events[1].payload == {"name": "demo", "permission": "local", "argument_chars": 2}
     assert events[2].payload["name"] == "demo"
     assert events[2].payload["result_chars"] == len("demo:{}")
+    assert events[3].payload["duration_ms"] >= 0
 
 
 def test_runtime_emits_cancelled_event():
@@ -65,7 +66,8 @@ def test_runtime_does_not_leak_exception_details_to_events():
     with pytest.raises(RuntimeError):
         AgentRuntime(BrokenAI(), Tools(), events.append).ask("你好")
     assert events[-1].kind == "request.failed"
-    assert events[-1].payload == {"error_type": "RuntimeError"}
+    assert events[-1].payload["error_type"] == "RuntimeError"
+    assert events[-1].payload["duration_ms"] >= 0
 
 
 def test_sensitive_tool_requires_explicit_approval():
