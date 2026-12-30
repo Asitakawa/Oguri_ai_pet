@@ -54,7 +54,7 @@ class AgentEventBus:
                 self._store.append(event)
             except Exception:
                 # Disk observability must never break an Agent request.
-                return
+                pass
         with self._lock:
             subscribers = tuple(self._subscribers)
         for callback in subscribers:

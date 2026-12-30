@@ -56,6 +56,19 @@ def test_event_bus_notifies_and_unsubscribes_listeners():
     assert [event.kind for event in received] == ["request.started"]
 
 
+def test_event_bus_still_notifies_when_persistence_fails():
+    class BrokenStore:
+        def append(self, event):
+            raise OSError("disk full")
+
+    received = []
+    bus = AgentEventBus(store=BrokenStore())
+    bus.subscribe(received.append)
+    bus.emit(AgentEvent("request.started", "r1"))
+    assert [event.kind for event in received] == ["request.started"]
+    assert bus.recent()[0]["kind"] == "request.started"
+
+
 def test_event_store_clear_removes_persisted_events(tmp_path):
     store = AgentEventStore(str(tmp_path / "events.db"))
     store.append(AgentEvent("request.started", "r1"))
