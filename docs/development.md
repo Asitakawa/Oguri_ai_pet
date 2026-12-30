@@ -234,11 +234,11 @@ git ls-files --eol core/skill_system/manager.py
 
 ## 6. 测试现状
 
-298 个测试，覆盖：
+301 个测试，覆盖：
 
 | 文件 | 测试数 | 覆盖 |
 |------|-------|------|
-| `test_web_server.py` | 61 | 管理面板后端全量：鉴权、端点、静态托管、日志读取、并发、Tk 线程转发 |
+| `test_web_server.py` | 66 | 管理面板后端全量：鉴权、端点、历史分页、静态托管、日志读取、并发、Tk 线程转发 |
 | `test_memory_facts.py` | 37 | 长期记忆：事实库增删改查/上限/去重/开关/注入/模型输出解析/提取器 |
 | `test_games.py` | 29 | `game/rules.py` 纯规则 + 钓鱼难度回归 |
 | `test_screenshot_policy.py` | 24 | **隐私边界**：何时不该截屏、节流、活动识别 |
@@ -250,7 +250,7 @@ git ls-files --eol core/skill_system/manager.py
 | `test_skill_loader.py` | 6 | frontmatter / 参数表解析 / 脚本加载 |
 | `test_companion.py` | 25 | 陪伴统计、离线衰减、计数归属 |
 | `test_chat_history.py` | 8 | 聊天记忆读写与运行期裁剪 |
-| `test_skill_manager.py` | 8 | 技能注册、tools 构建、导入安全、worker 隔离、异常兜底 |
+| `test_skill_manager.py` | 9 | 技能注册、tools 构建、参数校验、导入安全、worker 隔离、异常兜底 |
 | `test_game.py` | 4 | 一飞冲天落地台词分档 |
 | `test_json_store.py` | 4 | 缺失/损坏 JSON、类型解码、原子保存与删除 |
 
