@@ -471,6 +471,16 @@ def test_history_export_is_text_attachment(client):
     assert "小栗帽: 是个跑步的好天气" in text
 
 
+def test_memory_export_is_json_attachment(client, server):
+    server.pet.memory_facts = type("Facts", (), {
+        "enabled": True,
+        "list_all": lambda self: [{"id": "f1", "text": "喜欢乌冬面"}],
+    })()
+    code, raw = client.request("GET", "/api/memory/export")
+    assert code == 200
+    assert "喜欢乌冬面" in raw.decode("utf-8")
+
+
 def test_history_delete_requires_token(client):
     code, _ = client.request("DELETE", "/api/history", auth=False)
     assert code == 401

@@ -196,6 +196,9 @@ export const api = {
   clearMemory(): Promise<{ ok: boolean; cleared: number }> {
     return request("/api/memory", { method: "DELETE" });
   },
+  exportMemory(): Promise<string> {
+    return requestText("/api/memory/export");
+  },
   setAutostart(enabled: boolean): Promise<{ ok: boolean; message: string; enabled: boolean }> {
     return request("/api/settings/autostart", { method: "POST", body: JSON.stringify({ enabled }) });
   },

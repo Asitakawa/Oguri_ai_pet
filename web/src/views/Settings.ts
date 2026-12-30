@@ -116,6 +116,7 @@ export const Settings: View = {
           </label>
           <span class="memory-state" id="mem-state">—</span>
           <span class="spacer"></span>
+          <button class="btn btn-sm" data-action="mem-export">导出</button>
           <button class="btn btn-sm btn-danger" data-action="mem-clear">清空全部</button>
         </div>
         <div class="memory-list" id="memory-list"><div class="chat-empty">加载中…</div></div>
@@ -457,6 +458,19 @@ export const Settings: View = {
           /* ignore */
         }
         await loadMemory();
+      });
+      ctx.root.querySelector("[data-action='mem-export']")?.addEventListener("click", async () => {
+        try {
+          const text = await api.exportMemory();
+          const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = `memory_facts_${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        } catch {
+          /* ignore */
+        }
       });
 
       // ---- 进程 ----

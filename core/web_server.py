@@ -598,6 +598,15 @@ class ManagementServer:
             if path == "/api/memory":
                 self._send_json(handler, 200, self._facts_payload())
                 return
+            if path == "/api/memory/export":
+                ts = time.strftime("%Y%m%d_%H%M%S")
+                fname = f"memory_facts_{ts}.json"
+                body = json.dumps(self._facts_payload(), ensure_ascii=False, indent=2).encode("utf-8")
+                self._send_bytes(
+                    handler, 200, body, "application/json; charset=utf-8",
+                    {"Content-Disposition": f'attachment; filename="{fname}"'},
+                )
+                return
             if path.startswith("/api/skills/"):
                 name = unquote(path[len("/api/skills/"):])
                 detail = self._skill_detail(name)

@@ -49,14 +49,14 @@ class KurumiPet(AnimationMixin):
         self.companion = CompanionStats()
         self._away_seconds = self.companion.start_session()
         self.memory_facts = MemoryFacts(
-            get_data_path("facts.db"),
+            get_data_path(cfg.MEMORY_FACTS_FILE),
             companion=self.companion,
-            legacy_path=get_data_path("facts.json"),
+            legacy_path=get_data_path(cfg.MEMORY_FACTS_LEGACY_FILE),
         )
         self.chat_history = ChatHistoryManager(
             get_data_path("chat_history.db"), cfg.MAX_HISTORY_LENGTH,
             companion=self.companion,
-            legacy_path=get_data_path(cfg.CHAT_HISTORY_FILE),
+            legacy_path=get_data_path(cfg.CHAT_HISTORY_LEGACY_FILE),
         )
         self.ai = AIClient(facts=self.memory_facts)
         self.schedule_manager = ScheduleManager(self)
