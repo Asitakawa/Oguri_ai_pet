@@ -66,3 +66,12 @@ def test_cancelled_request_does_not_call_provider():
     event.set()
     assert client.call("test", cancel_event=event) is None
     post.assert_not_called()
+
+
+def test_retry_backoff_can_be_cancelled():
+    event = threading.Event()
+    post = Mock(side_effect=TimeoutError())
+    client = _client(post)
+    # The helper is intentionally isolated from requests so this stays fast.
+    event.set()
+    assert client._retry_wait(30, event) is True

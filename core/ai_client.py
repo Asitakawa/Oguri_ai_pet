@@ -183,13 +183,15 @@ class AIClient:
             except requests.exceptions.Timeout:
                 log.warning("AI超时（第%d次）", attempt + 1)
                 if attempt < max_retries - 1:
-                    time.sleep(2 ** attempt)
+                    if self._retry_wait(2 ** attempt, cancel_event):
+                        raise RequestCancelled()
                 else:
                     return None
             except requests.exceptions.ConnectionError:
                 log.warning("AI连接错误（第%d次）", attempt + 1)
                 if attempt < max_retries - 1:
-                    time.sleep(3)
+                    if self._retry_wait(3, cancel_event):
+                        raise RequestCancelled()
                 else:
                     return None
             except RequestCancelled:
@@ -198,10 +200,19 @@ class AIClient:
             except Exception:
                 log.exception("AI异常（第%d次）", attempt + 1)
                 if attempt < max_retries - 1:
-                    time.sleep(2)
+                    if self._retry_wait(2, cancel_event):
+                        raise RequestCancelled()
                 else:
                     return None
         return None
+
+    @staticmethod
+    def _retry_wait(seconds: float, cancel_event: Optional[threading.Event]) -> bool:
+        """Wait between retries while allowing cancellation to interrupt it."""
+        if cancel_event is None:
+            time.sleep(seconds)
+            return False
+        return cancel_event.wait(seconds)
 
     @staticmethod
     def capture_screen() -> Optional[str]:
