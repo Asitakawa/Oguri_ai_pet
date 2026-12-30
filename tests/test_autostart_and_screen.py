@@ -82,7 +82,13 @@ def test_shortcut_path_under_startup_dir(startup):
 def test_target_is_pythonw_in_source_mode(monkeypatch):
     monkeypatch.setattr(autostart.sys, "frozen", False, raising=False)
     target, args = autostart._target_and_args()
-    assert target.endswith(".exe")
+    # Source-mode startup is a Windows feature.  On Windows prefer the
+    # windowless interpreter, while other platforms should keep their native
+    # interpreter path instead of pretending it is an executable file.
+    if os.name == "nt":
+        assert target.endswith(".exe")
+    else:
+        assert target == autostart.sys.executable
     assert args.endswith('"')
     assert "main.py" in args
 

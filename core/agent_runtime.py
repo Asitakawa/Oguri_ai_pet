@@ -10,6 +10,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
@@ -24,6 +25,31 @@ class AgentEvent:
     request_id: str
     timestamp: float = field(default_factory=time.time)
     payload: Dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {
+            "kind": self.kind,
+            "requestId": self.request_id,
+            "timestamp": self.timestamp,
+            "payload": dict(self.payload),
+        }
+
+
+class AgentEventBus:
+    """Bounded in-memory event history for the local dashboard."""
+
+    def __init__(self, max_events: int = 200) -> None:
+        self._events = deque(maxlen=max_events)
+        self._lock = threading.Lock()
+
+    def emit(self, event: AgentEvent) -> None:
+        with self._lock:
+            self._events.append(event)
+
+    def recent(self, limit: int = 50) -> List[dict]:
+        with self._lock:
+            events = list(self._events)[-max(1, min(200, limit)):]
+        return [event.to_dict() for event in reversed(events)]
 
 
 class ToolRegistry:

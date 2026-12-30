@@ -507,6 +507,16 @@ class ManagementServer:
             if path == "/api/events":
                 self._handle_sse(handler)
                 return
+            if path == "/api/agent/events":
+                q = parse_qs(parsed.query)
+                try:
+                    limit = max(1, min(200, int(q.get("limit", ["50"])[0] or 50)))
+                except (TypeError, ValueError):
+                    limit = 50
+                bus = getattr(self.pet, "agent_events", None)
+                events = bus.recent(limit) if bus is not None and hasattr(bus, "recent") else []
+                self._send_json(handler, 200, {"events": events})
+                return
             if path == "/api/logs":
                 q = parse_qs(parsed.query)
                 try:
