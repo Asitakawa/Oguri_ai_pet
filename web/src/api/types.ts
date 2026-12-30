@@ -101,6 +101,8 @@ export interface SkillInfo {
   description: string;
   enabled: boolean;
   dirname: string;
+  isolated?: boolean;
+  permission?: "local" | "network" | "desktop" | "sensitive" | string;
 }
 export interface SkillParam {
   name: string;

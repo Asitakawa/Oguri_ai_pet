@@ -80,6 +80,9 @@ class SkillManager:
         fm, body = parse_frontmatter(raw)
         name = fm.get("name") or dirname
         desc = fm.get("description", "")
+        permission = str(fm.get("permission") or ("network" if name == "weather" else "local"))
+        if permission not in {"local", "network", "desktop", "sensitive"}:
+            permission = "local"
         params = parse_parameters(fm, body)
         isolated = root == USER_SKILLS_DIR
         script_path = self._find_script(skill_dir)
@@ -101,6 +104,7 @@ class SkillManager:
                 "root": root,
                 "script_path": script_path,
                 "isolated": isolated,
+                "permission": permission,
             }
 
     @staticmethod
@@ -158,6 +162,8 @@ class SkillManager:
             if name not in self._skills:
                 return f"未知技能: {name}"
             sk = self._skills[name]
+            if not self._config.get(name, True):
+                return f"技能已停用: {name}"
         if not sk["execute_fn"] and not sk.get("isolated"):
             return f"技能 {name} 没有后端实现"
         try:
@@ -226,6 +232,10 @@ class SkillManager:
                     if not isinstance(value, str):
                         raise TypeError
                 elif kind in {"integer", "int"}:
+                    if isinstance(value, str) and value.strip().lower() == "all":
+                        # Some management skills intentionally use "all" as
+                        # a safe bulk-operation sentinel alongside indexes.
+                        continue
                     if isinstance(value, bool):
                         raise TypeError
                     converted = int(value)
@@ -233,6 +243,8 @@ class SkillManager:
                         raise TypeError
                     result[name] = converted
                 elif kind in {"number", "float"}:
+                    if isinstance(value, str) and value.strip().lower() == "all":
+                        continue
                     if isinstance(value, bool):
                         raise TypeError
                     result[name] = float(value)
@@ -255,7 +267,8 @@ class SkillManager:
                 {"name": s["name"], "description": s["description"],
                  "enabled": self._config.get(s["name"], True),
                  "dirname": s.get("dirname", ""),
-                 "isolated": bool(s.get("isolated"))}
+                 "isolated": bool(s.get("isolated")),
+                 "permission": s.get("permission", "local")}
                 for s in self._skills.values()
             ]
 
@@ -271,6 +284,7 @@ class SkillManager:
                 "dirname": sk["dirname"],
                 "parameters": sk["parameters"],
                 "isolated": bool(sk.get("isolated")),
+                "permission": sk.get("permission", "local"),
             }
 
     def remove_skill(self, name):

@@ -36,10 +36,11 @@ class AgentEvent:
 
 
 class AgentEventBus:
-    """Bounded in-memory event history for the local dashboard."""
+    """Bounded event history with an optional durable store."""
 
     def __init__(self, max_events: int = 200, store: Any = None) -> None:
-        self._events = deque(maxlen=max_events)
+        self._max_events = max(1, int(max_events))
+        self._events = deque(maxlen=self._max_events)
         self._lock = threading.Lock()
         self._store = store
 
@@ -56,11 +57,16 @@ class AgentEventBus:
     def recent(self, limit: int = 50) -> List[dict]:
         if self._store is not None:
             try:
-                return self._store.recent(limit)
+                bounded = max(1, min(self._max_events, int(limit)))
+                return self._store.recent(bounded)
             except Exception:
                 pass
         with self._lock:
-            events = list(self._events)[-max(1, min(200, limit)):]
+            try:
+                bounded = max(1, min(self._max_events, int(limit)))
+            except (TypeError, ValueError, OverflowError):
+                bounded = min(self._max_events, 50)
+            events = list(self._events)[-bounded:]
         return [event.to_dict() for event in reversed(events)]
 
 

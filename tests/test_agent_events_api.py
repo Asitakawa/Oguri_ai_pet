@@ -25,3 +25,22 @@ def test_event_store_persists_and_prunes_events(tmp_path):
     events = reopened.recent()
     assert [event["kind"] for event in events] == ["three", "two"]
     assert events[1]["payload"] == {"safe": True}
+
+
+def test_event_store_prunes_existing_rows_when_reopened_with_smaller_limit(tmp_path):
+    path = tmp_path / "nested" / "events.db"
+    store = AgentEventStore(str(path), max_events=5)
+    for index in range(5):
+        store.append(AgentEvent(str(index), f"r{index}", timestamp=index))
+
+    reopened = AgentEventStore(str(path), max_events=2)
+    assert [event["kind"] for event in reopened.recent(99)] == ["4", "3"]
+
+
+def test_event_bus_caps_persistent_store_reads_to_bus_limit(tmp_path):
+    store = AgentEventStore(str(tmp_path / "events.db"), max_events=10)
+    bus = AgentEventBus(max_events=2, store=store)
+    for index in range(4):
+        bus.emit(AgentEvent(str(index), f"r{index}", timestamp=index))
+
+    assert [event["kind"] for event in bus.recent(10)] == ["3", "2"]

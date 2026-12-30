@@ -441,6 +441,8 @@
 .activity-id, .activity-row time { color: var(--c-ash-dark); font-variant-numeric: tabular-nums; }
 .activity-empty { padding: 10px 8px; color: var(--c-ash-dark); font-size: 12px; }
 
+.badge-permission { background: var(--surface-2); color: var(--c-ash-dark); }
+
 /* ========== Placeholder ========== */
 .view-placeholder {
   min-height: 60vh;

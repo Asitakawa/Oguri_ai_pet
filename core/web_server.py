@@ -289,7 +289,9 @@ class ManagementServer:
 
         ctx = p.chat_history.get_context(cfg.MEMORY_CONTEXT_SIZE)
         text = (text or "").strip()
-        runtime = AgentRuntime(p.ai, p.skill_manager)
+        event_bus = getattr(p, "agent_events", None)
+        event_sink = getattr(event_bus, "emit", None)
+        runtime = AgentRuntime(p.ai, p.skill_manager, event_sink=event_sink)
         r, _ = runtime.ask(
             text or "看看屏幕",
             False,

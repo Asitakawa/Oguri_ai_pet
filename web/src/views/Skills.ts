@@ -26,7 +26,12 @@ function stopPolling(): void {
 }
 
 function fingerprint(skills: SkillInfo[]): string {
-  return JSON.stringify(skills.map((s) => [s.name, s.enabled, s.dirname]));
+  return JSON.stringify(skills.map((s) => [s.name, s.enabled, s.dirname, s.permission]));
+}
+
+function permissionLabel(permission?: string): string {
+  const labels: Record<string, string> = { local: "本地", network: "网络", desktop: "桌面", sensitive: "敏感" };
+  return labels[permission ?? "local"] ?? permission ?? "本地";
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -90,6 +95,7 @@ export const Skills: View = {
             <div class="skill-head">
               <b>${escapeHtml(s.name)}</b>
               <span class="badge ${s.enabled ? "" : "badge-off"}">${s.enabled ? "已启用" : "已停用"}</span>
+              <span class="badge badge-permission">${escapeHtml(permissionLabel(s.permission))}</span>
             </div>
             <p class="skill-desc">${escapeHtml(s.description || "（无描述）")}</p>
             <div class="skill-actions">
@@ -133,7 +139,7 @@ export const Skills: View = {
             <span class="spacer"></span>
             <button class="btn btn-sm" data-action="detail-close">关闭</button>
           </header>
-          <div class="skill-meta">目录：${escapeHtml(d.dirname)} · 状态：${d.enabled ? "已启用" : "已停用"}</div>
+          <div class="skill-meta">目录：${escapeHtml(d.dirname)} · 权限：${escapeHtml(permissionLabel(d.permission))} · 状态：${d.enabled ? "已启用" : "已停用"}</div>
           <div class="skill-desc">${escapeHtml(d.description || "（无描述）")}</div>
           <h4>参数表（喂给 AI 的 function schema）</h4>
           ${d.parameters.length ? `

@@ -379,6 +379,18 @@ def test_chat_appends_history(client, server):
     assert roles == ["user", "assistant"]
 
 
+def test_chat_fallback_runtime_records_agent_events(client, server):
+    # The real pet uses ConversationService, while this fallback path keeps
+    # lightweight embedders observable too.
+    server.pet.assistant = None
+    code, data = client.json("POST", "/api/chat", {"text": "你好"})
+    assert code == 200
+    assert data["reply"] == "小栗帽收到啦"
+    assert [event["kind"] for event in server.pet.agent_events.recent()] == [
+        "request.completed", "request.started"
+    ]
+
+
 def test_chat_rejects_empty(client, server):
     code, _ = client.json("POST", "/api/chat", {"text": "   "})
     assert code == 400

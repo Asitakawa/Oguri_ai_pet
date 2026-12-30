@@ -75,6 +75,7 @@ def test_manager_toggle_persists(tmp_path, monkeypatch):
     assert m.is_enabled("good") is False
     assert json.loads(cfg_path.read_text(encoding="utf-8")) == {"good": False}
     assert m.get_tools() == []
+    assert m.execute("good") == "技能已停用: good"
 
 
 def test_execute_error_returns_message(tmp_path, monkeypatch):

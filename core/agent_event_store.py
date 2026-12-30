@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 from typing import List
@@ -25,6 +26,9 @@ class AgentEventStore:
         return connection
 
     def _initialize(self) -> None:
+        parent = os.path.dirname(os.path.abspath(self.path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
         with self._lock, self._connect() as connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS agent_events ("
@@ -35,6 +39,17 @@ class AgentEventStore:
                 "CREATE INDEX IF NOT EXISTS idx_agent_events_timestamp "
                 "ON agent_events(timestamp DESC, id DESC)"
             )
+            # Enforce the retention policy at startup as well as on writes.
+            # This handles an older database created with a larger limit and
+            # keeps a long-running app from carrying stale rows forever.
+            self._prune(connection)
+
+    def _prune(self, connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "DELETE FROM agent_events WHERE id NOT IN ("
+            "SELECT id FROM agent_events ORDER BY timestamp DESC, id DESC LIMIT ?)",
+            (self.max_events,),
+        )
 
     def append(self, event: AgentEvent) -> None:
         payload = json.dumps(event.payload, ensure_ascii=False, separators=(",", ":"))
@@ -43,14 +58,10 @@ class AgentEventStore:
                 "INSERT INTO agent_events(kind, request_id, timestamp, payload) VALUES (?, ?, ?, ?)",
                 (event.kind, event.request_id, event.timestamp, payload),
             )
-            connection.execute(
-                "DELETE FROM agent_events WHERE id NOT IN ("
-                "SELECT id FROM agent_events ORDER BY timestamp DESC, id DESC LIMIT ?)"
-                , (self.max_events,)
-            )
+            self._prune(connection)
 
     def recent(self, limit: int = 50) -> List[dict]:
-        bounded = max(1, min(self.max_events, int(limit)))
+        bounded = _bounded_limit(limit, self.max_events)
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 "SELECT kind, request_id, timestamp, payload FROM agent_events "
@@ -71,3 +82,12 @@ class AgentEventStore:
                 "payload": decoded,
             })
         return result
+
+
+def _bounded_limit(value: object, maximum: int, default: int = 50) -> int:
+    """Return a safe positive limit for API and internal callers."""
+    try:
+        requested = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        requested = default
+    return max(1, min(maximum, requested))
