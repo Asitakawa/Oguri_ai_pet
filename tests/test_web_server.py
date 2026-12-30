@@ -364,6 +364,27 @@ def test_agent_requests_returns_grouped_timeline(client, server):
     assert len(data["requests"][0]["events"]) == 2
 
 
+def test_agent_event_sse_stream_delivers_lifecycle_event(server):
+    # Construct the exact endpoint while retaining the generated token.
+    url = f"http://{server.host}:{server.port}/api/agent/events/stream?token={server.token}"
+    request = urllib.request.Request(url, headers={"Accept": "text/event-stream"})
+    timer = threading.Timer(0.15, lambda: server.pet.agent_events.emit(
+        AgentEvent("request.started", "sse-r1", timestamp=1)))
+    timer.start()
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            chunks = []
+            while b"data:" not in b"".join(chunks):
+                chunks.append(response.readline())
+                if len(chunks) > 20:
+                    break
+            payload = b"".join(chunks).decode("utf-8")
+        assert "event: agent" in payload
+        assert "sse-r1" in payload
+    finally:
+        timer.cancel()
+
+
 def test_status_survives_pet_missing_attrs(tmp_path):
     class Bare:
         pass

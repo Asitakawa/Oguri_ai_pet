@@ -251,15 +251,16 @@ git ls-files --eol core/skill_system/manager.py
 | `test_reminder.py` | 7 | 安排表增删改查与触发判定 |
 | `test_skill_loader.py` | 6 | frontmatter / 参数表解析 / 脚本加载 |
 | `test_companion.py` | 25 | 陪伴统计、离线衰减、计数归属 |
-| `test_chat_history.py` | 8 | 聊天记忆读写与运行期裁剪 |
+| `test_chat_history.py` | 9 | 聊天记忆读写、SQLite 导入与运行期裁剪 |
 | `test_skill_manager.py` | 9 | 技能注册、tools 构建、参数校验、导入安全、worker 隔离、异常兜底 |
 | `test_game.py` | 4 | 一飞冲天落地台词分档 |
 | `test_json_store.py` | 4 | 缺失/损坏 JSON、类型解码、原子保存与删除 |
 | `test_ai_providers.py` | 5 | 连接成功、模型校验、认证/超时/错误响应 |
-| `test_agent_runtime.py` | 4 | 请求生命周期、工具适配、取消和错误事件 |
-| `test_pet_sprite.py` | 2 | 九宫格动作帧切分与尺寸校验 |
+| `test_agent_runtime.py` | 7 | 请求生命周期、工具适配、权限确认、取消和错误事件 |
+| `test_agent_events_api.py` | 7 | SQLite 事件持久化、聚合、清理和订阅 |
+| `test_pet_sprite.py` | 4 | 九宫格动作帧切分、完整性校验与缺失动作兜底 |
 
-整套约 8 秒跑完。**仍然没有测试覆盖**：`ui/` 各窗口模块（需要真实 Tk）。
+整套约 9 秒跑完。**仍然没有测试覆盖**：`ui/` 各窗口模块（需要真实 Tk）。
 
 ### 写测试时的三个注意点
 
