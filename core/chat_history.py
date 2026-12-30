@@ -4,6 +4,9 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+import json
+import os
+import sqlite3
 from typing import Dict, List, Optional
 
 from utils.json_store import JsonStore
@@ -14,13 +17,69 @@ log = get_logger("chat_history")
 _DEBOUNCE_SECONDS = 5.0
 
 
+class _SQLiteChatStore:
+    """SQLite repository for the rolling conversation window."""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._lock = threading.Lock()
+        parent = os.path.dirname(os.path.abspath(path))
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with self._lock, self._connect() as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS chat_messages ("
+                "id TEXT PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_chat_messages_timestamp ON chat_messages(timestamp)"
+            )
+
+    def _connect(self):
+        connection = sqlite3.connect(self.path, timeout=5)
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=NORMAL")
+        return connection
+
+    def load(self, decoder):
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT id, role, content, timestamp FROM chat_messages ORDER BY rowid"
+            ).fetchall()
+        return decoder([
+            {"id": message_id, "role": role, "content": content, "timestamp": timestamp}
+            for message_id, role, content, timestamp in rows
+        ])
+
+    def save(self, snapshot):
+        with self._lock, self._connect() as connection:
+            connection.execute("DELETE FROM chat_messages")
+            connection.executemany(
+                "INSERT INTO chat_messages(id, role, content, timestamp) VALUES (?, ?, ?, ?)",
+                [
+                    (str(item["id"]), str(item["role"]), str(item["content"]), str(item["timestamp"]))
+                    for item in snapshot
+                ],
+            )
+
+    def remove(self):
+        with self._lock, self._connect() as connection:
+            connection.execute("DELETE FROM chat_messages")
+
+
 class ChatHistoryManager:
     def __init__(self, file_path: str = "chat_history.json",
-                 max_length: int = 2000, companion=None) -> None:
+                 max_length: int = 2000, companion=None, legacy_path: Optional[str] = None) -> None:
         self.file_path = file_path
         self.max_length = max_length
         self._companion = companion
-        self._store = JsonStore(file_path, list, name="chat_history.json")
+        self._legacy_path = legacy_path
+        self._sqlite = file_path.lower().endswith((".db", ".sqlite", ".sqlite3"))
+        self._store = (
+            _SQLiteChatStore(file_path)
+            if self._sqlite
+            else JsonStore(file_path, list, name="chat_history.json")
+        )
         self._lock = threading.Lock()
         self.history: List[dict] = []
         self.stats: Dict[str, Optional[str]] = {"total_messages": 0, "last_updated": None}
@@ -33,6 +92,8 @@ class ChatHistoryManager:
     def load(self) -> None:
         try:
             raw = self._store.load(self._decode)
+            if self._sqlite and not raw and self._legacy_path:
+                raw = self._import_legacy(raw)
             with self._lock:
                 self.history = raw[-self.max_length:]
                 self.stats["total_messages"] = len(self.history)
@@ -42,6 +103,20 @@ class ChatHistoryManager:
         except Exception:
             with self._lock:
                 self.history = []
+
+    def _import_legacy(self, raw):
+        if not os.path.isfile(self._legacy_path):
+            return raw
+        try:
+            with open(self._legacy_path, "r", encoding="utf-8") as handle:
+                legacy = self._decode(json.load(handle))
+            if legacy:
+                self._store.save(legacy[-self.max_length:])
+                log.info("已将旧版聊天历史导入 SQLite: %s", self._legacy_path)
+                return legacy
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            log.warning("旧版聊天历史导入失败: %s", exc)
+        return raw
 
     @staticmethod
     def _decode(raw) -> List[dict]:

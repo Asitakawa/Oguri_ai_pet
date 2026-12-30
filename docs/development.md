@@ -106,6 +106,7 @@ web/     管理面板前端：零框架 TS
 |------|---------|------|
 | `.env` | `ai_providers` | API 配置（Key 是 base64，**不是加密**，只是避免肩窥） |
 | `chat_history.json` | `chat_history` | 上限 2000 条，`add()` 里就裁剪 |
+| `chat_history.db` | `chat_history` | SQLite 聊天记录，首次启动从旧 `chat_history.json` 导入 |
 | `pet_state.json` | `pet_state` | 饱腹/活力 + `saved_at`，用于离线衰减 |
 | `companion.json` | `companion` | 陪伴统计，跨会话累加 |
 | `facts.json` | `memory_facts` | 长期记忆（含总开关） |

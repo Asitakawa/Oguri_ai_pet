@@ -51,7 +51,7 @@
 >
 > 第一次运行后，数据目录里会自动创建：
 > - `.env` — API Key 配置（填入 Key 后产生，Key 以 base64 存储）
-> - `chat_history.json` — 聊天记录（上限 2000 条）
+> - `chat_history.db` — 聊天记录 SQLite 数据库（首次升级会从旧 `chat_history.json` 导入，上限 2000 条）
 > - `settings.json` — 字体 / 间隔 / 记忆轮数 / 宠物大小
 > - `pet_state.json` — 饱腹度与活力值（含离线衰减）
 > - `companion.json` — 陪伴统计（相处天数、喂食次数等）

@@ -83,3 +83,17 @@ def test_debounced_write(tmp_path, monkeypatch):
     time.sleep(0.5)
     data = json.loads(tmp_path.joinpath("chat.json").read_text(encoding="utf-8"))
     assert len(data) == 2
+
+
+def test_sqlite_chat_store_persists_and_imports_legacy(tmp_path):
+    legacy = tmp_path / "chat_history.json"
+    legacy.write_text(json.dumps([
+        {"role": "user", "content": "旧消息", "timestamp": "t"},
+    ], ensure_ascii=False), encoding="utf-8")
+    db = tmp_path / "chat_history.db"
+    manager = ChatHistoryManager(str(db), legacy_path=str(legacy))
+    assert manager.history[0]["content"] == "旧消息"
+    manager.add("assistant", "新消息")
+    manager.save(sync=True)
+    reopened = ChatHistoryManager(str(db))
+    assert [message["content"] for message in reopened.history] == ["旧消息", "新消息"]

@@ -54,8 +54,9 @@ class KurumiPet(AnimationMixin):
             legacy_path=get_data_path("facts.json"),
         )
         self.chat_history = ChatHistoryManager(
-            get_data_path(cfg.CHAT_HISTORY_FILE), cfg.MAX_HISTORY_LENGTH,
+            get_data_path("chat_history.db"), cfg.MAX_HISTORY_LENGTH,
             companion=self.companion,
+            legacy_path=get_data_path(cfg.CHAT_HISTORY_FILE),
         )
         self.ai = AIClient(facts=self.memory_facts)
         self.schedule_manager = ScheduleManager(self)
