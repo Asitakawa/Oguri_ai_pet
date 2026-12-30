@@ -260,7 +260,7 @@ git ls-files --eol core/skill_system/manager.py
 | `test_agent_events_api.py` | 7 | SQLite 事件持久化、聚合、清理和订阅 |
 | `test_pet_sprite.py` | 4 | 九宫格动作帧切分、完整性校验与缺失动作兜底 |
 
-整套约 9 秒跑完。**仍然没有测试覆盖**：`ui/` 各窗口模块（需要真实 Tk）。
+整套约 9 秒跑完，当前共 340 个测试。**仍然没有测试覆盖**：`ui/` 各窗口模块（需要真实 Tk）。
 
 ### 写测试时的三个注意点
 
