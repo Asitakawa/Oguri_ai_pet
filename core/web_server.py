@@ -44,6 +44,10 @@ class RequestPayloadError(ValueError):
     """Malformed or oversized JSON request body."""
 
 
+class ChatBusyError(RuntimeError):
+    """A second management-panel chat request arrived while one is active."""
+
+
 def mf_max() -> int:
     """长期记忆条数上限（供面板展示）。"""
     try:
@@ -311,6 +315,8 @@ class ManagementServer:
         service = getattr(p, "assistant", None)
         cancel_event = threading.Event()
         with self._chat_cancel_lock:
+            if self._active_chat_cancel is not None:
+                raise ChatBusyError()
             self._active_chat_cancel = cancel_event
         if service is not None:
             try:
@@ -704,6 +710,9 @@ class ManagementServer:
                 reply = self._chat_reply(text)
             except RequestCancelled:
                 self._send_json(handler, 200, {"reply": "已取消", "cancelled": True})
+                return
+            except ChatBusyError:
+                self._send_json(handler, 409, {"error": "已有聊天请求进行中"})
                 return
             except Exception as e:
                 self._send_json(handler, 500, {"error": str(e)})

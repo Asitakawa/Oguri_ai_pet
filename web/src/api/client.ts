@@ -19,6 +19,7 @@ export function describeError(e: unknown): string {
     if (e.status === 401 || e.status === 403) {
       return "访问令牌已失效：桌宠每次启动都会更换地址与 token，请从桌宠右键菜单重新打开管理面板";
     }
+    if (e.status === 409) return e.message || "已有请求进行中，请稍后再试";
     if (e.status === 408) return "请求超时：请确认桌宠仍在运行";
     return `请求失败（HTTP ${e.status}）`;
   }

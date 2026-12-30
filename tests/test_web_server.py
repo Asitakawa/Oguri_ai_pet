@@ -444,6 +444,12 @@ def test_chat_returns_successful_cancel_response(client, server, monkeypatch):
     assert code == 200 and data["cancelled"] is True
 
 
+def test_chat_rejects_concurrent_request(client, server):
+    server._active_chat_cancel = threading.Event()
+    code, data = client.json("POST", "/api/chat", {"text": "重复请求"})
+    assert code == 409 and "进行中" in data["error"]
+
+
 def test_chat_rejects_empty(client, server):
     code, _ = client.json("POST", "/api/chat", {"text": "   "})
     assert code == 400
