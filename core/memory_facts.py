@@ -73,12 +73,23 @@ class _SQLiteFactsStore:
         }
         return decoder(raw)
 
+    def legacy_imported(self) -> bool:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT value FROM memory_settings WHERE key = 'legacy_imported'"
+            ).fetchone()
+        return bool(row and row[0] == "1")
+
     def save(self, snapshot) -> None:
         with self._lock, self._connect() as connection:
             connection.execute(
                 "INSERT INTO memory_settings(key, value) VALUES ('enabled', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 ("1" if snapshot.get("enabled", DEFAULT_ENABLED) else "0",),
+            )
+            connection.execute(
+                "INSERT INTO memory_settings(key, value) VALUES ('legacy_imported', '1') "
+                "ON CONFLICT(key) DO UPDATE SET value = '1'"
             )
             connection.execute("DELETE FROM memory_facts")
             connection.executemany(
@@ -116,7 +127,8 @@ class MemoryFacts:
         except Exception as e:
             log.warning("长期记忆读取失败: %s", e)
             return
-        if self._sqlite and not raw["facts"] and self._legacy_path:
+        if self._sqlite and not raw["facts"] and self._legacy_path \
+                and not self._store.legacy_imported():
             raw = self._import_legacy(raw)
         self._enabled = raw["enabled"]
         self._facts = raw["facts"]

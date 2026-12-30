@@ -150,6 +150,15 @@ def test_sqlite_memory_import_fills_missing_legacy_metadata(tmp_path):
     assert fact["id"] and fact["source"] == "chat" and "created_at" in fact
 
 
+def test_cleared_sqlite_memory_does_not_reimport_legacy_json(tmp_path):
+    legacy = tmp_path / "facts.json"
+    legacy.write_text(json.dumps({"facts": [{"text": "不要复活"}]}, ensure_ascii=False), encoding="utf-8")
+    db = tmp_path / "facts.db"
+    memory = MemoryFacts(str(db), legacy_path=str(legacy))
+    memory.clear()
+    assert MemoryFacts(str(db), legacy_path=str(legacy)).list_all() == []
+
+
 def test_disabled_blocks_extraction(facts):
     class DummyAI:
         def call(self, *a, **k):

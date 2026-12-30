@@ -28,6 +28,9 @@ class _SQLiteChatStore:
             os.makedirs(parent, exist_ok=True)
         with self._lock, self._connect() as connection:
             connection.execute(
+                "CREATE TABLE IF NOT EXISTS chat_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
                 "CREATE TABLE IF NOT EXISTS chat_messages ("
                 "id TEXT PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, timestamp TEXT NOT NULL)"
             )
@@ -51,8 +54,22 @@ class _SQLiteChatStore:
             for message_id, role, content, timestamp in rows
         ])
 
+    def legacy_imported(self) -> bool:
+        with self._lock, self._connect() as connection:
+            row = connection.execute(
+                "SELECT value FROM chat_settings WHERE key = 'legacy_imported'"
+            ).fetchone()
+        return bool(row and row[0] == "1")
+
     def save(self, snapshot):
         with self._lock, self._connect() as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS chat_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO chat_settings(key, value) VALUES ('legacy_imported', '1') "
+                "ON CONFLICT(key) DO UPDATE SET value = '1'"
+            )
             connection.execute("DELETE FROM chat_messages")
             connection.executemany(
                 "INSERT INTO chat_messages(id, role, content, timestamp) VALUES (?, ?, ?, ?)",
@@ -92,7 +109,8 @@ class ChatHistoryManager:
     def load(self) -> None:
         try:
             raw = self._store.load(self._decode)
-            if self._sqlite and not raw and self._legacy_path:
+            if self._sqlite and not raw and self._legacy_path \
+                    and not self._store.legacy_imported():
                 raw = self._import_legacy(raw)
             with self._lock:
                 self.history = raw[-self.max_length:]

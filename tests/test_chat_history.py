@@ -97,3 +97,14 @@ def test_sqlite_chat_store_persists_and_imports_legacy(tmp_path):
     manager.save(sync=True)
     reopened = ChatHistoryManager(str(db))
     assert [message["content"] for message in reopened.history] == ["旧消息", "新消息"]
+
+
+def test_cleared_sqlite_chat_does_not_reimport_legacy_json(tmp_path):
+    legacy = tmp_path / "chat_history.json"
+    legacy.write_text(json.dumps([
+        {"role": "user", "content": "不要复活", "timestamp": "t"},
+    ], ensure_ascii=False), encoding="utf-8")
+    db = tmp_path / "chat_history.db"
+    manager = ChatHistoryManager(str(db), legacy_path=str(legacy))
+    manager.clear()
+    assert ChatHistoryManager(str(db), legacy_path=str(legacy)).history == []
