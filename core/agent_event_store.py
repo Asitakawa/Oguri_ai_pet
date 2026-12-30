@@ -87,6 +87,8 @@ class AgentEventStore:
         """Delete all persisted traces for the local privacy control."""
         with self._lock, self._connect() as connection:
             connection.execute("DELETE FROM agent_events")
+        with self._lock, self._connect() as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def recent_requests(self, limit: int = 20) -> List[dict]:
         """Group lifecycle events into newest-first request timelines."""

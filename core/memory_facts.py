@@ -101,6 +101,10 @@ class _SQLiteFactsStore:
                 ],
             )
 
+    def clear_wal(self) -> None:
+        with self._lock, self._connect() as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
 
 class MemoryFacts:
     """线程安全的事实库。"""
@@ -234,6 +238,8 @@ class MemoryFacts:
             n = len(self._facts)
             self._facts = []
         self.save()
+        if self._sqlite:
+            self._store.clear_wal()
         return n
 
     def __len__(self) -> int:

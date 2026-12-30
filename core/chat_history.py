@@ -82,6 +82,8 @@ class _SQLiteChatStore:
     def remove(self):
         with self._lock, self._connect() as connection:
             connection.execute("DELETE FROM chat_messages")
+        with self._lock, self._connect() as connection:
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 class ChatHistoryManager:
