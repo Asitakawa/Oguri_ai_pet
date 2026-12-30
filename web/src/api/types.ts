@@ -85,7 +85,7 @@ export interface SettingsPayload {
     autostart: boolean;
     autostartSupported: boolean;
     dataDir: string;
-    storage: Record<string, { filename: string; exists: boolean; bytes: number }>;
+    storage: Record<string, { filename: string; exists: boolean; bytes: number; legacyImported?: boolean }>;
   };
 }
 

@@ -484,7 +484,9 @@ export const Settings: View = {
       const storage = s.systemExtra.storage || {};
       const dbStates = ["chatHistory", "memoryFacts", "agentEvents"].map((key) => {
         const item = storage[key];
-        return item ? `${item.filename} ${item.exists ? "已就绪" : "待创建"}` : `${key} 未知`;
+        if (!item) return `${key} 未知`;
+        const migration = item.legacyImported ? "（旧数据已导入）" : "";
+        return `${item.filename} ${item.exists ? "已就绪" : "待创建"}${migration}`;
       });
       setTextById("storage-status", `本地数据库：${dbStates.join(" · ")}`);
       el<HTMLInputElement>("auto-start")?.addEventListener("change", async (e) => {

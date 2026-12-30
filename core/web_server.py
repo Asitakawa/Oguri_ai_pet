@@ -274,8 +274,7 @@ class ManagementServer:
             },
         }
 
-    @staticmethod
-    def _storage_payload() -> Dict[str, dict]:
+    def _storage_payload(self) -> Dict[str, dict]:
         """Expose file metadata only, never local data contents."""
         base = _data_dir()
         result = {}
@@ -288,10 +287,20 @@ class ManagementServer:
         ):
             path = os.path.join(base, filename) if base else ""
             try:
-                result[key] = {"filename": filename, "exists": bool(path and os.path.isfile(path)),
-                               "bytes": os.path.getsize(path) if os.path.isfile(path) else 0}
+                exists = bool(path and os.path.isfile(path))
+                result[key] = {"filename": filename, "exists": exists,
+                               "bytes": os.path.getsize(path) if exists else 0}
             except OSError:
                 result[key] = {"filename": filename, "exists": False, "bytes": 0}
+        for key, attr in (("chatHistory", "chat_history"), ("memoryFacts", "memory_facts")):
+            manager = getattr(self.pet, attr, None)
+            store = getattr(manager, "_store", None)
+            marker = getattr(store, "legacy_imported", None)
+            if marker is not None:
+                try:
+                    result[key]["legacyImported"] = bool(marker())
+                except Exception:
+                    result[key]["legacyImported"] = False
         return result
 
     def _font_families(self) -> List[str]:
