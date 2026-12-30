@@ -165,13 +165,20 @@ web/     管理面板前端：零框架 TS
 
 ## 4. 前端开发
 
-### `npm run dev` 目前不可用
+### 前端开发代理
 
-`vite.config.ts` 没有配 `server.proxy`，而 `src/api/client.ts` 用的是相对路径 `fetch("/api/...")`。dev server 跑在 5173，所有 API 请求都会打到 Vite 自己身上。
+`vite.config.ts` 支持通过环境变量代理到桌宠的随机管理服务。先启动桌宠，
+从日志或右键打开地址中取得端口和 token，然后在 PowerShell 中运行：
 
-另外后端**每次启动随机端口 + 随机 token**，所以固定 proxy 目标也无法直接工作。
+```powershell
+$env:OGURI_API_TARGET = "http://127.0.0.1:随机端口"
+$env:OGURI_API_TOKEN = "随机 token"
+cd web
+npm run dev
+```
 
-所以现在的开发流程是：**改完 `web/src/` 跑 `npm run build`，然后用桌宠托管的 `dist` 验证**。
+开发页的 `/api/*` 请求会自动注入 `X-Management-Token`。未设置这两个变量时，
+Vite 仍可运行，但 API 请求不会代理到桌宠服务。
 
 ### 视图生命周期约定
 
