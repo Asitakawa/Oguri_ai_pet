@@ -7,6 +7,8 @@ import json
 import os
 import posixpath
 import shutil
+import subprocess
+import sys
 import threading
 import zipfile
 
@@ -18,6 +20,8 @@ from utils.persistence import atomic_write_json
 log = get_logger("skill_manager")
 
 SKILLS_DIR = get_resource_path("skills")
+BUILTIN_SKILLS_DIR = SKILLS_DIR
+USER_SKILLS_DIR = get_data_path("skills")
 CONFIG_PATH = get_data_path("skills_config.json")
 
 _TYPE_MAP = {int: "integer", float: "number", bool: "boolean", str: "string"}
@@ -51,15 +55,22 @@ class SkillManager:
     def _load_all(self):
         with self._lock:
             self._skills.clear()
-        if not os.path.isdir(SKILLS_DIR):
-            return
-        for entry in sorted(os.listdir(SKILLS_DIR)):
-            skill_dir = os.path.join(SKILLS_DIR, entry)
-            md_path = os.path.join(skill_dir, "SKILL.md")
-            if os.path.isdir(skill_dir) and os.path.isfile(md_path):
-                self._load_one(entry, skill_dir, md_path)
+        for root in self._skill_roots():
+            if not os.path.isdir(root):
+                continue
+            for entry in sorted(os.listdir(root)):
+                skill_dir = os.path.join(root, entry)
+                md_path = os.path.join(skill_dir, "SKILL.md")
+                if os.path.isdir(skill_dir) and os.path.isfile(md_path):
+                    self._load_one(entry, skill_dir, md_path, root)
 
-    def _load_one(self, dirname, skill_dir, md_path):
+    def _skill_roots(self):
+        # Tests and embedders can override SKILLS_DIR to use one isolated root.
+        if SKILLS_DIR != BUILTIN_SKILLS_DIR:
+            return [SKILLS_DIR]
+        return [BUILTIN_SKILLS_DIR, USER_SKILLS_DIR]
+
+    def _load_one(self, dirname, skill_dir, md_path, root):
         try:
             with open(md_path, "r", encoding="utf-8") as f:
                 raw = f.read()
@@ -69,12 +80,14 @@ class SkillManager:
         name = fm.get("name") or dirname
         desc = fm.get("description", "")
         params = parse_parameters(fm, body)
-        execute_fn = load_scripts(skill_dir, f"skill_{name}")
+        isolated = root == USER_SKILLS_DIR
+        script_path = self._find_script(skill_dir)
+        execute_fn = None if isolated else load_scripts(skill_dir, f"skill_{name}")
         with self._lock:
             if name in self._skills:
                 log.warning("跳过技能 %s（目录 %s）：与已有技能重名", name, dirname)
                 return
-        if execute_fn is None:
+        if execute_fn is None and (not isolated or script_path is None):
             log.warning("跳过技能 %s（目录 %s）：缺少可执行的 execute 实现", name, dirname)
             return
         with self._lock:
@@ -84,7 +97,20 @@ class SkillManager:
                 "parameters": params,
                 "execute_fn": execute_fn,
                 "dirname": dirname,
+                "root": root,
+                "script_path": script_path,
+                "isolated": isolated,
             }
+
+    @staticmethod
+    def _find_script(skill_dir):
+        scripts_dir = os.path.join(skill_dir, "scripts")
+        if not os.path.isdir(scripts_dir):
+            return None
+        for filename in sorted(os.listdir(scripts_dir)):
+            if filename.endswith(".py"):
+                return os.path.join(scripts_dir, filename)
+        return None
 
     def is_enabled(self, name):
         with self._lock:
@@ -100,7 +126,7 @@ class SkillManager:
         with self._lock:
             items = list(self._skills.items())
         for name, sk in items:
-            if not sk["execute_fn"] or not self._config.get(name, True):
+            if not (sk["execute_fn"] or sk.get("isolated")) or not self._config.get(name, True):
                 continue
             props = {}
             required = []
@@ -130,15 +156,22 @@ class SkillManager:
             if name not in self._skills:
                 return f"未知技能: {name}"
             sk = self._skills[name]
-        if not sk["execute_fn"]:
+        if not sk["execute_fn"] and not sk.get("isolated"):
             return f"技能 {name} 没有后端实现"
         try:
             kwargs = json.loads(arguments) if isinstance(arguments, str) else arguments
-            sig = inspect.signature(sk["execute_fn"])
-            filtered = {k: v for k, v in kwargs.items() if k in sig.parameters}
-            if "_pet" in sig.parameters:
-                filtered["_pet"] = self.pet
-            result = sk["execute_fn"](**filtered)
+            if not isinstance(kwargs, dict):
+                return "技能参数必须是对象"
+            if sk.get("isolated"):
+                allowed = {p.get("name") for p in sk.get("parameters", [])}
+                filtered = {k: v for k, v in kwargs.items() if k in allowed}
+                result = self._execute_isolated(sk["script_path"], filtered)
+            else:
+                sig = inspect.signature(sk["execute_fn"])
+                filtered = {k: v for k, v in kwargs.items() if k in sig.parameters}
+                if "_pet" in sig.parameters:
+                    filtered["_pet"] = self.pet
+                result = sk["execute_fn"](**filtered)
             return str(result) if result is not None else ""
         except Exception as e:
             log.exception("技能执行错误: %s", e)
@@ -149,7 +182,8 @@ class SkillManager:
             return [
                 {"name": s["name"], "description": s["description"],
                  "enabled": self._config.get(s["name"], True),
-                 "dirname": s.get("dirname", "")}
+                 "dirname": s.get("dirname", ""),
+                 "isolated": bool(s.get("isolated"))}
                 for s in self._skills.values()
             ]
 
@@ -164,14 +198,17 @@ class SkillManager:
                 "enabled": self._config.get(name, True),
                 "dirname": sk["dirname"],
                 "parameters": sk["parameters"],
+                "isolated": bool(sk.get("isolated")),
             }
 
     def remove_skill(self, name):
         with self._lock:
             if name not in self._skills:
                 return False
-            d = self._skills[name]["dirname"]
-            path = os.path.join(SKILLS_DIR, d)
+            skill = self._skills[name]
+            if not skill.get("isolated"):
+                return False
+            path = os.path.join(skill["root"], skill["dirname"])
         try:
             shutil.rmtree(path)
             with self._lock:
@@ -215,10 +252,12 @@ class SkillManager:
                 md_path = f"{top}/SKILL.md"
                 if md_path not in clean_members:
                     return False, "压缩包内未找到 SKILL.md"
-                target_dir = os.path.join(SKILLS_DIR, top)
+                target_root = self._user_skills_root()
+                target_dir = os.path.join(target_root, top)
                 if os.path.exists(target_dir):
                     return False, f"技能 {top} 已存在"
-                zf.extractall(SKILLS_DIR)
+                os.makedirs(target_root, exist_ok=True)
+                zf.extractall(target_root)
             self._load_all()
             return True, f"技能 {top} 添加成功"
         except (zipfile.BadZipFile, OSError) as e:
@@ -228,7 +267,8 @@ class SkillManager:
         if not os.path.isfile(source_path) or not source_path.endswith(".py"):
             return False, "仅支持 .py 文件"
         base = os.path.splitext(os.path.basename(source_path))[0]
-        target_dir = os.path.join(SKILLS_DIR, base)
+        target_root = self._user_skills_root()
+        target_dir = os.path.join(target_root, base)
         if os.path.exists(target_dir):
             return False, f"技能 {base} 已存在"
         try:
@@ -296,3 +336,40 @@ description: {skill_desc}
             return True, f"技能 {name_hint} 添加成功"
         except OSError as e:
             return False, f"添加失败: {e}"
+
+    def _user_skills_root(self):
+        return SKILLS_DIR if SKILLS_DIR != BUILTIN_SKILLS_DIR else USER_SKILLS_DIR
+
+    @staticmethod
+    def _execute_isolated(script_path, arguments):
+        if not script_path or not os.path.isfile(script_path):
+            return "技能脚本不存在"
+        command = (
+            [sys.executable, "--skill-worker", script_path]
+            if getattr(sys, "frozen", False)
+            else [sys.executable, "-m", "core.skill_system.worker", script_path]
+        )
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            completed = subprocess.run(
+                command,
+                input=json.dumps(arguments, ensure_ascii=False),
+                text=True,
+                capture_output=True,
+                timeout=10,
+                creationflags=creationflags,
+            )
+        except subprocess.TimeoutExpired:
+            return "技能执行超时"
+        except OSError as exc:
+            return f"技能进程启动失败: {exc}"
+        output = (completed.stdout or "").strip().splitlines()
+        if not output:
+            return f"技能执行失败: {completed.stderr.strip() or '无输出'}"
+        try:
+            payload = json.loads(output[-1])
+        except json.JSONDecodeError:
+            return "技能执行失败: worker 输出无效"
+        if payload.get("ok"):
+            return payload.get("result", "")
+        return f"技能执行失败: {payload.get('error', '未知错误')}"

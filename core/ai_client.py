@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import random
+import threading
 import time
 from typing import Callable, Dict, List, Optional
 
@@ -16,6 +17,10 @@ from core.ai_providers import get_chat_url, get_provider, load_api_settings
 from utils.logger import get_logger
 
 log = get_logger("ai_client")
+
+
+class RequestCancelled(Exception):
+    """Internal signal for a caller-cancelled request."""
 
 # 短句回复约束（人格主体在 config.SYSTEM_PROMPT，这里补充语气与长度约束）
 _PERSONALITY = (
@@ -67,12 +72,17 @@ class AIClient:
     def is_configured(self) -> bool:
         return bool(self.api_key and len(self.api_key) > 10)
 
-    def _post(self, data: Dict, timeout: tuple) -> Optional[Dict]:
+    def _post(self, data: Dict, timeout: tuple,
+              cancel_event: Optional[threading.Event] = None) -> Optional[Dict]:
+        if cancel_event is not None and cancel_event.is_set():
+            raise RequestCancelled()
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
         resp = self._session.post(self._url, headers=headers, json=data, timeout=timeout)
+        if cancel_event is not None and cancel_event.is_set():
+            raise RequestCancelled()
         if resp.status_code != 200:
             log.warning("AI请求失败，状态码: %s", resp.status_code)
             return None
@@ -85,7 +95,8 @@ class AIClient:
     def call(self, prompt: str, img_base64: str = "",
              history_context: Optional[List[dict]] = None, max_retries: int = 2,
              tools: Optional[List[dict]] = None,
-             execute_tool: Optional[Callable] = None) -> Optional[str]:
+             execute_tool: Optional[Callable] = None,
+             cancel_event: Optional[threading.Event] = None) -> Optional[str]:
         if not self.is_configured:
             return None
 
@@ -104,6 +115,8 @@ class AIClient:
 
         for attempt in range(max_retries):
             try:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RequestCancelled()
                 messages: List[dict] = [{"role": "system", "content": self._system_prompt()}]
                 if history_context:
                     messages.extend([
@@ -130,7 +143,7 @@ class AIClient:
                     data["tool_choice"] = "auto"
 
                 tout = (15, 120) if tools else ((15, 60) if img_base64 else (10, 30))
-                result = self._post(data, tout)
+                result = self._post(data, tout, cancel_event)
                 if result is None:
                     continue
 
@@ -150,7 +163,7 @@ class AIClient:
                     data["messages"] = messages
                     data.pop("tool_choice", None)
                     for _ in range(5):
-                        second = self._post(data, tout)
+                        second = self._post(data, tout, cancel_event)
                         if not second:
                             break
                         smsg = second["choices"][0]["message"]
@@ -179,6 +192,9 @@ class AIClient:
                     time.sleep(3)
                 else:
                     return None
+            except RequestCancelled:
+                log.info("AI请求已取消")
+                return None
             except Exception:
                 log.exception("AI异常（第%d次）", attempt + 1)
                 if attempt < max_retries - 1:
@@ -202,7 +218,8 @@ class AIClient:
     def ask(self, user_message: str, with_screenshot: bool = False,
             history_context: Optional[List[dict]] = None,
             tools: Optional[List[dict]] = None,
-            execute_tool: Optional[Callable] = None):
+            execute_tool: Optional[Callable] = None,
+            cancel_event: Optional[threading.Event] = None):
         img_base64 = self.capture_screen() if with_screenshot else ""
 
         extra = "屏幕内容已截取，请结合屏幕回答；如果问题与屏幕无关，就别硬扯。\n" if with_screenshot else ""
@@ -212,7 +229,8 @@ class AIClient:
             prompt = f"看看屏幕\n{extra}{_PERSONALITY}"
 
         result = self.call(prompt, img_base64, history_context=history_context,
-                          tools=tools, execute_tool=execute_tool)
+                           tools=tools, execute_tool=execute_tool,
+                           cancel_event=cancel_event)
         if result is None:
             result = random.choice(cfg.FALLBACK_AI_RESPONSES)
         return result, img_base64

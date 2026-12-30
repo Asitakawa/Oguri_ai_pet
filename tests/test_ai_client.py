@@ -1,6 +1,7 @@
 """AI client request assembly and side-effect safety."""
 from __future__ import annotations
 
+import threading
 from unittest.mock import Mock
 
 from core.ai_client import AIClient
@@ -56,3 +57,12 @@ def test_same_tool_call_in_one_request_is_cached():
 
     assert result == "完成"
     assert execute.call_count == 1
+
+
+def test_cancelled_request_does_not_call_provider():
+    post = Mock()
+    client = _client(post)
+    event = threading.Event()
+    event.set()
+    assert client.call("test", cancel_event=event) is None
+    post.assert_not_called()

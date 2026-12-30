@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 from core.assistant_service import ConversationService
 
 
@@ -20,8 +22,10 @@ class AI:
     def __init__(self):
         self.calls = []
 
-    def ask(self, text, with_screenshot, history_context, tools, execute_tool):
-        self.calls.append((text, with_screenshot, history_context, tools, execute_tool))
+    def ask(self, text, with_screenshot, history_context, tools, execute_tool,
+            cancel_event=None):
+        self.calls.append((text, with_screenshot, history_context, tools, execute_tool,
+                           cancel_event))
         return "回答", ""
 
 
@@ -43,6 +47,13 @@ def test_conversation_service_owns_history_and_context():
     assert ai.calls[0][0] == "你好"
     assert ai.calls[0][1] is False
     assert ai.calls[0][3] == [{"type": "function"}]
+
+
+def test_cancel_event_is_forwarded():
+    event = threading.Event()
+    ai = AI()
+    ConversationService(History(), ai, Skills()).chat("你好", cancel_event=event)
+    assert ai.calls[0][-1] is event
 
 
 def test_empty_text_is_allowed_for_screenshot_only():

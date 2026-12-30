@@ -105,6 +105,7 @@ class KurumiPet(AnimationMixin):
 
     def _init_attrs(self):
         self.tasks = TaskRunner(max_workers=3)
+        self._request_cancel = threading.Event()
         self.label = None
         self.current_img = None
         self.images = {}
@@ -535,7 +536,11 @@ class KurumiPet(AnimationMixin):
     def _process_ai_response(self, user_message, with_screenshot):
         self._is_processing = True
         try:
-            r = self.assistant.chat(user_message, with_screenshot=with_screenshot)
+            r = self.assistant.chat(
+                user_message,
+                with_screenshot=with_screenshot,
+                cancel_event=self._request_cancel,
+            )
             self.root.after(0, lambda: self._handle_ai_response(r))
         except Exception as e:
             print(f"AI处理错误: {e}")
@@ -863,6 +868,7 @@ class KurumiPet(AnimationMixin):
     # ── 重启 ──────────────────────────────────
     def restart(self):
         self.chat_history.save(sync=True)
+        self._request_cancel.set()
         self.tasks.shutdown(wait=False)
         self.schedule_manager.stop()
         self.status.stop()
@@ -905,6 +911,7 @@ class KurumiPet(AnimationMixin):
             return
         print("正在退出程序...")
         self.running = False
+        self._request_cancel.set()
         self.tasks.shutdown(wait=False)
         self.stop_all_animations()
         self.status.stop()

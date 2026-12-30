@@ -161,6 +161,12 @@ web/     管理面板前端：零框架 TS
 **新增随包资源时必须同时更新 `main.spec` 的 `datas`**，否则打包后读不到（`web/dist` 就是这么加进去的）。
 反过来，**新增数据文件不要放进 `resources/` 或仓库根**，要走 `get_data_path()`。
 
+### 技能运行边界
+
+`resources/skills/` 只放内置技能。管理面板导入的技能写入 `data/skills/`，
+由 `core/skill_system/worker.py` 在独立进程中执行，单次调用超时为 10 秒。
+worker 仍使用当前用户权限，无法替代完整的操作系统沙箱。
+
 ---
 
 ## 4. 前端开发
@@ -242,7 +248,7 @@ git ls-files --eol core/skill_system/manager.py
 | `test_skill_loader.py` | 6 | frontmatter / 参数表解析 / 脚本加载 |
 | `test_companion.py` | 25 | 陪伴统计、离线衰减、计数归属 |
 | `test_chat_history.py` | 8 | 聊天记忆读写与运行期裁剪 |
-| `test_skill_manager.py` | 3 | 技能注册、tools 构建、重名跳过、异常兜底 |
+| `test_skill_manager.py` | 8 | 技能注册、tools 构建、导入安全、worker 隔离、异常兜底 |
 | `test_game.py` | 4 | 一飞冲天落地台词分档 |
 
 整套约 8 秒跑完。**仍然没有测试覆盖**：`core/ai_client.py` 与 `ai_providers.py`
@@ -286,8 +292,8 @@ git ls-files --eol core/skill_system/manager.py
 按影响排序，都是有据可查的：
 
 1. **前端剩余问题**：`Settings.ts` 在 `await` 之后用 `getElementById` 查元素，若期间路由切走会走「DOM 已不属于本视图」分支直接返回（已不再崩溃，但用户看不到任何提示）；聊天记录无分页（后端截断为末 1000 条）；必填技能参数不校验；无障碍只做到焦点环与 `prefers-reduced-motion`。
-2. **`/api/games/*` 分支缺少 `return`**：未匹配时穿透到 `web_server.py` 末尾的 404（功能上凑巧正确，但是隐患）。
-3. **`_read_log_tail` 在无换行的超长行场景会读满整个文件**（`buf.count(b"\n")` 永远不达标）。
+2. **技能 worker 不是完整沙箱**：独立进程限制了主进程崩溃传播和单次执行时长，但仍继承当前用户权限，后续可考虑 Windows Job Object、低权限 token 或系统容器。
+3. **日志读取上限**：`_read_log_tail` 已限制单次读取 2MB，超长无换行日志会截断，面板不会显示完整单行内容。
 4. **只识别主显示器**：`winfo_screenwidth` 只反映主屏，副屏区域无法进入。分辨率变化有 15 秒轮询兜底，但不会主动迁到副屏。
 5. **长期记忆的提炼质量取决于模型**：`parse_facts` 已过滤标题/元叙述/超长句，但仍可能出现模型编造的「事实」。目前靠面板可查看可删除来兜底，没有自动校验。
 6. **没有完整测试覆盖**：`ai_providers.py`（依赖网络）与 `ui/` 各窗口模块（需要真实 Tk）。

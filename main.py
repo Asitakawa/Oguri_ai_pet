@@ -26,6 +26,23 @@ _RESTART_WAIT_SECONDS = 8.0
 _LOCK_SOCKET = None
 
 
+def _run_skill_worker_if_requested() -> bool:
+    if "--skill-worker" not in sys.argv:
+        return False
+    index = sys.argv.index("--skill-worker")
+    if index + 1 >= len(sys.argv):
+        sys.exit(2)
+    import json
+
+    from core.skill_system.worker import run
+
+    try:
+        payload = json.load(sys.stdin)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        sys.exit(2)
+    sys.exit(run(sys.argv[index + 1], payload if isinstance(payload, dict) else {}))
+
+
 def _write_lock_file() -> bool:
     """写入 PID 锁文件，作为端口锁的补充。"""
     try:
@@ -103,4 +120,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    _run_skill_worker_if_requested()
     main()

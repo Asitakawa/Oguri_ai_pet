@@ -18,7 +18,8 @@ class ConversationService:
         self.skill_manager = skill_manager
         self._lock = threading.Lock()
 
-    def chat(self, user_message: str, *, with_screenshot: bool = False) -> str:
+    def chat(self, user_message: str, *, with_screenshot: bool = False,
+             cancel_event: threading.Event | None = None) -> str:
         text = (user_message or "").strip()
         if not text and not with_screenshot:
             raise ValueError("empty message")
@@ -35,6 +36,7 @@ class ConversationService:
                 history_context=context,
                 tools=self.skill_manager.get_tools(),
                 execute_tool=self.skill_manager.execute,
+                cancel_event=cancel_event,
             )
             self.chat_history.add("assistant", reply)
             return reply

@@ -1,5 +1,6 @@
 """技能管理器：重名/缺 execute 防御 + tools/执行路由"""
 import json
+import os
 import zipfile
 
 from core.skill_system.manager import SkillManager
@@ -142,3 +143,32 @@ def test_single_python_import_does_not_execute_module_during_metadata_scan(tmp_p
     result, message = manager.add_skill(str(source))
     assert result is True, message
     assert not marker.exists()
+
+
+def test_user_skill_runs_in_worker_process(tmp_path, monkeypatch):
+    builtin = tmp_path / "builtin"
+    user = tmp_path / "user"
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(builtin))
+    monkeypatch.setattr("core.skill_system.manager.BUILTIN_SKILLS_DIR", str(builtin))
+    monkeypatch.setattr("core.skill_system.manager.USER_SKILLS_DIR", str(user))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    skill = user / "external"
+    (skill / "scripts").mkdir(parents=True)
+    marker = tmp_path / "worker.pid"
+    (skill / "SKILL.md").write_text(
+        "---\nname: external\ndescription: 外部\n---\n\n"
+        "| 参数 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n"
+        "| city | string | 是 | 城市 |\n",
+        encoding="utf-8",
+    )
+    (skill / "scripts" / "helper.py").write_text(
+        "import os\n"
+        f"from pathlib import Path\nPath({str(marker)!r}).write_text(str(os.getpid()))\n"
+        "def execute(city):\n    return city\n",
+        encoding="utf-8",
+    )
+
+    manager = SkillManager(DummyPet())
+    assert manager.list_skills()[0]["isolated"] is True
+    assert manager.execute("external", '{"city":"深圳"}') == "深圳"
+    assert int(marker.read_text(encoding="utf-8")) != os.getpid()
