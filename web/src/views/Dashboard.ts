@@ -1,7 +1,7 @@
 import { gsap } from "gsap";
 import type { Ctx, View } from "./types";
 import type { AgentEvent, AgentRequest } from "../api/types";
-import { api, describeError, openLogStream } from "../api/client";
+import { api, describeError, openAgentEventStream, openLogStream } from "../api/client";
 import { ringHTML, ringUpdate } from "../components/StatusRing";
 import { cardHTML } from "../components/GlassCard";
 import { escapeHtml } from "../utils";
@@ -42,6 +42,7 @@ function requestStatusLabel(status: string): string {
 let unsub: (() => void) | null = null;
 let closeLog: (() => void) | null = null;
 let closeActivity: (() => void) | null = null;
+let closeAgentActivity: (() => void) | null = null;
 let terminalCollapsed = false;
 
 /** 终端滚动缓冲区上限（DOM 行数） */
@@ -152,6 +153,8 @@ export const Dashboard: View = {
     closeLog = null;
     closeActivity?.();
     closeActivity = null;
+    closeAgentActivity?.();
+    closeAgentActivity = null;
 
     let activityTimer: number | undefined;
     const activityList = document.getElementById("agent-activity-list");
@@ -191,6 +194,9 @@ export const Dashboard: View = {
     };
     refreshActivity();
     activityTimer = window.setInterval(refreshActivity, 2500);
+    closeAgentActivity = openAgentEventStream(() => {
+      void api.getAgentEvents(30).then(({ events }) => renderActivity(events)).catch(() => undefined);
+    });
     requestList?.addEventListener("click", (event) => {
       const target = (event.target as HTMLElement).closest<HTMLElement>("[data-request-id]");
       if (!target) return;
@@ -415,6 +421,8 @@ export const Dashboard: View = {
     closeLog = null;
     closeActivity?.();
     closeActivity = null;
+    closeAgentActivity?.();
+    closeAgentActivity = null;
     unsub?.();
     unsub = null;
   },

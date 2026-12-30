@@ -46,6 +46,16 @@ def test_event_bus_caps_persistent_store_reads_to_bus_limit(tmp_path):
     assert [event["kind"] for event in bus.recent(10)] == ["3", "2"]
 
 
+def test_event_bus_notifies_and_unsubscribes_listeners():
+    bus = AgentEventBus()
+    received = []
+    unsubscribe = bus.subscribe(received.append)
+    bus.emit(AgentEvent("request.started", "r1"))
+    unsubscribe()
+    bus.emit(AgentEvent("request.completed", "r1"))
+    assert [event.kind for event in received] == ["request.started"]
+
+
 def test_event_store_clear_removes_persisted_events(tmp_path):
     store = AgentEventStore(str(tmp_path / "events.db"))
     store.append(AgentEvent("request.started", "r1"))

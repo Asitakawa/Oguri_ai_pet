@@ -10,6 +10,7 @@ import base64
 import json
 import mimetypes
 import os
+import queue
 import secrets
 import tempfile
 import threading
@@ -519,6 +520,9 @@ class ManagementServer:
                 events = bus.recent(limit) if bus is not None and hasattr(bus, "recent") else []
                 self._send_json(handler, 200, {"events": events})
                 return
+            if path == "/api/agent/events/stream":
+                self._handle_agent_event_sse(handler)
+                return
             if path == "/api/agent/requests":
                 q = parse_qs(parsed.query)
                 try:
@@ -995,6 +999,41 @@ class ManagementServer:
                 time.sleep(self._LOG_POLL)
         except (BrokenPipeError, ConnectionResetError, OSError):
             pass
+
+    def _handle_agent_event_sse(self, handler: BaseHTTPRequestHandler) -> None:
+        bus = getattr(self.pet, "agent_events", None)
+        subscribe = getattr(bus, "subscribe", None)
+        if subscribe is None:
+            self._send_json(handler, 503, {"error": "Agent 事件流不可用"})
+            return
+        pending: "queue.Queue[dict]" = queue.Queue(maxsize=100)
+
+        def on_event(event):
+            try:
+                pending.put_nowait(event.to_dict())
+            except queue.Full:
+                # The next periodic refresh will recover the latest snapshot.
+                pass
+
+        unsubscribe = subscribe(on_event)
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream")
+        handler.send_header("Cache-Control", "no-cache")
+        handler.send_header("Connection", "keep-alive")
+        handler.end_headers()
+        try:
+            while True:
+                try:
+                    event = pending.get(timeout=15)
+                    data = json.dumps(event, ensure_ascii=False)
+                    handler.wfile.write(f"event: agent\ndata: {data}\n\n".encode("utf-8"))
+                except queue.Empty:
+                    handler.wfile.write(b": ping\n\n")
+                handler.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            unsubscribe()
 
     def _handle_sse(self, handler: BaseHTTPRequestHandler) -> None:
         handler.send_response(200)

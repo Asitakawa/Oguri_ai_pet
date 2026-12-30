@@ -44,6 +44,7 @@ class AgentEventBus:
         self._events = deque(maxlen=self._max_events)
         self._lock = threading.Lock()
         self._store = store
+        self._subscribers = set()
 
     def emit(self, event: AgentEvent) -> None:
         with self._lock:
@@ -54,6 +55,24 @@ class AgentEventBus:
             except Exception:
                 # Disk observability must never break an Agent request.
                 return
+        with self._lock:
+            subscribers = tuple(self._subscribers)
+        for callback in subscribers:
+            try:
+                callback(event)
+            except Exception:
+                # A disconnected dashboard must never break an Agent request.
+                continue
+
+    def subscribe(self, callback: Callable[[AgentEvent], None]) -> Callable[[], None]:
+        with self._lock:
+            self._subscribers.add(callback)
+
+        def unsubscribe() -> None:
+            with self._lock:
+                self._subscribers.discard(callback)
+
+        return unsubscribe
 
     def recent(self, limit: int = 50) -> List[dict]:
         if self._store is not None:

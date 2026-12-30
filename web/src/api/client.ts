@@ -241,3 +241,21 @@ export function openLogStream(
   es.onerror = () => onError?.();
   return () => es.close();
 }
+
+/** Agent lifecycle SSE stream. Returns a close function. */
+export function openAgentEventStream(
+  onEvent: (event: AgentEvent) => void,
+  onError?: () => void,
+): () => void {
+  const token = getToken();
+  const es = new EventSource(`/api/agent/events/stream?token=${encodeURIComponent(token)}`);
+  es.addEventListener("agent", (ev: MessageEvent) => {
+    try {
+      onEvent(JSON.parse(String(ev.data)) as AgentEvent);
+    } catch {
+      /* ignore malformed events */
+    }
+  });
+  es.onerror = () => onError?.();
+  return () => es.close();
+}
