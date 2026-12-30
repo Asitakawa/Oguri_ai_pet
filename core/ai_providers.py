@@ -121,6 +121,11 @@ def save_api_settings(provider: str, model: str, api_key: str) -> None:
 
 
 def test_connection(provider: str, api_key: str, model: str) -> Tuple[bool, str]:
+    valid, message = validate_selection(provider, model)
+    if not valid:
+        return False, message
+    if not api_key.strip():
+        return False, "API Key 为空"
     url = get_chat_url(provider)
     if not url:
         return False, "未知厂商"
@@ -139,10 +144,9 @@ def test_connection(provider: str, api_key: str, model: str) -> Tuple[bool, str]
             return True, "连接成功"
         if resp.status_code == 401:
             return False, "API Key 无效"
+        msg = _response_message(resp)
         if resp.status_code == 404:
-            msg = resp.json().get("error", {}).get("message", str(resp.status_code))
             return False, f"模型不存在: {msg}"
-        msg = resp.json().get("error", {}).get("message", str(resp.status_code))
         return False, f"请求失败: {msg}"
     except requests.exceptions.Timeout:
         return False, "连接超时"
@@ -150,3 +154,18 @@ def test_connection(provider: str, api_key: str, model: str) -> Tuple[bool, str]
         return False, "无法连接服务器"
     except Exception as e:
         return False, f"错误: {e}"
+
+
+def _response_message(response) -> str:
+    """Extract a provider error without assuming the response is valid JSON."""
+    try:
+        payload = response.json()
+        if isinstance(payload, dict):
+            error = payload.get("error")
+            if isinstance(error, dict) and error.get("message"):
+                return str(error["message"])
+            if isinstance(error, str) and error:
+                return error
+    except (AttributeError, ValueError, TypeError):
+        pass
+    return str(getattr(response, "status_code", "unknown"))

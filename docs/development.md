@@ -234,7 +234,7 @@ git ls-files --eol core/skill_system/manager.py
 
 ## 6. 测试现状
 
-301 个测试，覆盖：
+306 个测试，覆盖：
 
 | 文件 | 测试数 | 覆盖 |
 |------|-------|------|
@@ -253,9 +253,9 @@ git ls-files --eol core/skill_system/manager.py
 | `test_skill_manager.py` | 9 | 技能注册、tools 构建、参数校验、导入安全、worker 隔离、异常兜底 |
 | `test_game.py` | 4 | 一飞冲天落地台词分档 |
 | `test_json_store.py` | 4 | 缺失/损坏 JSON、类型解码、原子保存与删除 |
+| `test_ai_providers.py` | 5 | 连接成功、模型校验、认证/超时/错误响应 |
 
-整套约 8 秒跑完。**仍然没有测试覆盖**：`ai_providers.py`（依赖网络）
-（依赖网络）、`ui/` 各窗口模块（需要真实 Tk）。
+整套约 8 秒跑完。**仍然没有测试覆盖**：`ui/` 各窗口模块（需要真实 Tk）。
 
 ### 写测试时的三个注意点
 
