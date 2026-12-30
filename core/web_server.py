@@ -519,6 +519,16 @@ class ManagementServer:
                 events = bus.recent(limit) if bus is not None and hasattr(bus, "recent") else []
                 self._send_json(handler, 200, {"events": events})
                 return
+            if path == "/api/agent/requests":
+                q = parse_qs(parsed.query)
+                try:
+                    limit = max(1, min(100, int(q.get("limit", ["20"])[0] or 20)))
+                except (TypeError, ValueError):
+                    limit = 20
+                bus = getattr(self.pet, "agent_events", None)
+                requests = bus.recent_requests(limit) if bus is not None and hasattr(bus, "recent_requests") else []
+                self._send_json(handler, 200, {"requests": requests})
+                return
             if path == "/api/logs":
                 q = parse_qs(parsed.query)
                 try:

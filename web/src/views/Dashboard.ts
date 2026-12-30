@@ -1,6 +1,6 @@
 import { gsap } from "gsap";
 import type { Ctx, View } from "./types";
-import type { AgentEvent } from "../api/types";
+import type { AgentEvent, AgentRequest } from "../api/types";
 import { api, describeError, openLogStream } from "../api/client";
 import { ringHTML, ringUpdate } from "../components/StatusRing";
 import { cardHTML } from "../components/GlassCard";
@@ -32,6 +32,10 @@ function fmtEventTime(timestamp: number): string {
   const date = new Date(timestamp * 1000);
   if (Number.isNaN(date.getTime())) return "--:--:--";
   return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function requestStatusLabel(status: string): string {
+  return ({ running: "进行中", completed: "已完成", failed: "失败", cancelled: "已取消" } as Record<string, string>)[status] ?? status;
 }
 
 let unsub: (() => void) | null = null;
@@ -111,6 +115,10 @@ export const Dashboard: View = {
         <header class="card-head"><h3>Agent 活动</h3><span class="activity-hint">最近请求</span><button class="btn btn-sm" id="clear-agent-activity">清除记录</button></header>
         <div class="activity-list" id="agent-activity-list"><div class="activity-empty">等待下一次请求…</div></div>
       </section>
+      <section class="glass-card dash-requests">
+        <header class="card-head"><h3>请求时间线</h3><span class="activity-hint">按请求聚合</span></header>
+        <div class="request-list" id="agent-request-list"><div class="activity-empty">等待下一次请求…</div></div>
+      </section>
       <section class="glass-card dash-terminal" id="dash-terminal">
         <header class="term-head">
           <div class="term-title">
@@ -146,6 +154,7 @@ export const Dashboard: View = {
 
     let activityTimer: number | undefined;
     const activityList = document.getElementById("agent-activity-list");
+    const requestList = document.getElementById("agent-request-list");
     const renderActivity = (events: AgentEvent[]) => {
       if (!activityList) return;
       activityList.innerHTML = events.length
@@ -158,8 +167,21 @@ export const Dashboard: View = {
           </div>`).join("")
         : '<div class="activity-empty">等待下一次请求…</div>';
     };
+    const renderRequests = (requests: AgentRequest[]) => {
+      if (!requestList) return;
+      requestList.innerHTML = requests.length
+        ? requests.slice(0, 6).map((request) => `
+          <div class="request-row request-${escapeHtml(request.status)}">
+            <span class="request-status">${escapeHtml(requestStatusLabel(request.status))}</span>
+            <span class="request-id">${escapeHtml(request.requestId.slice(0, 8))}</span>
+            <span class="request-count">${request.events.length} 个事件</span>
+            <time>${fmtEventTime(request.updatedAt)}</time>
+          </div>`).join("")
+        : '<div class="activity-empty">等待下一次请求…</div>';
+    };
     const refreshActivity = () => {
       void api.getAgentEvents(30).then(({ events }) => renderActivity(events)).catch(() => undefined);
+      void api.getAgentRequests(20).then(({ requests }) => renderRequests(requests)).catch(() => undefined);
     };
     refreshActivity();
     activityTimer = window.setInterval(refreshActivity, 2500);

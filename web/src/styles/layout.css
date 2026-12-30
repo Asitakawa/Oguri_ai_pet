@@ -442,6 +442,13 @@
 .activity-label { color: var(--c-text-strong); }
 .activity-id, .activity-row time { color: var(--c-ash-dark); font-variant-numeric: tabular-nums; }
 .activity-empty { padding: 10px 8px; color: var(--c-ash-dark); font-size: 12px; }
+.dash-requests { margin-top: 18px; }
+.request-list { display: grid; gap: 2px; }
+.request-row { display: grid; grid-template-columns: 72px 1fr auto 72px; align-items: center; gap: 10px; padding: 9px 8px; border-bottom: 1px solid var(--c-ash-light); font-size: 12px; }
+.request-status { color: var(--c-mint-deep); font-weight: 600; }
+.request-failed .request-status { color: var(--danger-text); }
+.request-cancelled .request-status { color: var(--c-ash-dark); }
+.request-id, .request-count, .request-row time { color: var(--c-ash-dark); font-variant-numeric: tabular-nums; }
 
 .badge-permission { background: var(--surface-2); color: var(--c-ash-dark); }
 

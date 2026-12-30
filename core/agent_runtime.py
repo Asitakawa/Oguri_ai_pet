@@ -80,6 +80,39 @@ class AgentEventBus:
                 # Clearing the optional disk trace must not break the UI.
                 return
 
+    def recent_requests(self, limit: int = 20) -> List[dict]:
+        if self._store is not None:
+            try:
+                return self._store.recent_requests(limit)
+            except Exception:
+                pass
+        with self._lock:
+            events = [event.to_dict() for event in self._events]
+        grouped = {}
+        for event in events:
+            request_id = event["requestId"]
+            item = grouped.setdefault(request_id, {
+                "requestId": request_id,
+                "startedAt": event["timestamp"],
+                "updatedAt": event["timestamp"],
+                "status": "running",
+                "events": [],
+            })
+            item["startedAt"] = min(item["startedAt"], event["timestamp"])
+            item["updatedAt"] = max(item["updatedAt"], event["timestamp"])
+            item["events"].append(event)
+            if event["kind"] == "request.completed":
+                item["status"] = "completed"
+            elif event["kind"] == "request.failed":
+                item["status"] = "failed"
+            elif event["kind"] == "request.cancelled":
+                item["status"] = "cancelled"
+        try:
+            bounded = max(1, min(100, int(limit)))
+        except (TypeError, ValueError, OverflowError):
+            bounded = 20
+        return sorted(grouped.values(), key=lambda item: item["updatedAt"], reverse=True)[:bounded]
+
 
 class ToolRegistry:
     """Adapter around the existing skill manager.

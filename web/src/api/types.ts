@@ -126,6 +126,13 @@ export interface AgentEvent {
   timestamp: number;
   payload: Record<string, unknown>;
 }
+export interface AgentRequest {
+  requestId: string;
+  startedAt: number;
+  updatedAt: number;
+  status: "running" | "completed" | "failed" | "cancelled" | string;
+  events: AgentEvent[];
+}
 
 export interface MemoryFact {
   id: string;

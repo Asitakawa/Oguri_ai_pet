@@ -1,4 +1,4 @@
-import type { AgentEvent, GameInfo, HistoryPage, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
+import type { AgentEvent, AgentRequest, GameInfo, HistoryPage, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
 
 const TOKEN_KEY = "mgmt_token";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -102,6 +102,9 @@ export const api = {
   },
   getAgentEvents(limit = 30): Promise<{ events: AgentEvent[] }> {
     return request(`/api/agent/events?limit=${Math.max(1, Math.min(200, limit))}`);
+  },
+  getAgentRequests(limit = 20): Promise<{ requests: AgentRequest[] }> {
+    return request(`/api/agent/requests?limit=${Math.max(1, Math.min(100, limit))}`);
   },
   clearAgentEvents(): Promise<{ ok: boolean }> {
     return request("/api/agent/events", { method: "DELETE" });

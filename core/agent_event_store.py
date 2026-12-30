@@ -5,7 +5,7 @@ import json
 import os
 import sqlite3
 import threading
-from typing import List
+from typing import Dict, List
 
 from core.agent_runtime import AgentEvent
 
@@ -87,6 +87,33 @@ class AgentEventStore:
         """Delete all persisted traces for the local privacy control."""
         with self._lock, self._connect() as connection:
             connection.execute("DELETE FROM agent_events")
+
+    def recent_requests(self, limit: int = 20) -> List[dict]:
+        """Group lifecycle events into newest-first request timelines."""
+        events = self.recent(self.max_events)
+        grouped: Dict[str, dict] = {}
+        for event in reversed(events):
+            request_id = event["requestId"]
+            item = grouped.setdefault(request_id, {
+                "requestId": request_id,
+                "startedAt": event["timestamp"],
+                "updatedAt": event["timestamp"],
+                "status": "running",
+                "events": [],
+            })
+            item["startedAt"] = min(item["startedAt"], event["timestamp"])
+            item["updatedAt"] = max(item["updatedAt"], event["timestamp"])
+            item["events"].append(event)
+            kind = event["kind"]
+            if kind == "request.completed":
+                item["status"] = "completed"
+            elif kind == "request.failed":
+                item["status"] = "failed"
+            elif kind == "request.cancelled":
+                item["status"] = "cancelled"
+        requests = sorted(grouped.values(), key=lambda item: item["updatedAt"], reverse=True)
+        bounded = _bounded_limit(limit, min(self.max_events, 100), default=20)
+        return requests[:bounded]
 
 
 def _bounded_limit(value: object, maximum: int, default: int = 50) -> int:

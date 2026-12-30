@@ -355,6 +355,15 @@ def test_agent_events_can_be_cleared_with_authentication(client, server):
     assert server.pet.agent_events.recent() == []
 
 
+def test_agent_requests_returns_grouped_timeline(client, server):
+    server.pet.agent_events.emit(AgentEvent("request.started", "r1", timestamp=1))
+    server.pet.agent_events.emit(AgentEvent("request.failed", "r1", timestamp=2))
+    code, data = client.json("GET", "/api/agent/requests?limit=5")
+    assert code == 200
+    assert data["requests"][0]["status"] == "failed"
+    assert len(data["requests"][0]["events"]) == 2
+
+
 def test_status_survives_pet_missing_attrs(tmp_path):
     class Bare:
         pass
