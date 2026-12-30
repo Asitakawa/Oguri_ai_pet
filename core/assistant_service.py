@@ -28,8 +28,6 @@ class ConversationService:
         # the UI and HTTP panel are used at the same time.
         with self._lock:
             context = self.chat_history.get_context(cfg.MEMORY_CONTEXT_SIZE)
-            if text:
-                self.chat_history.add("user", text)
             reply, _ = self.ai.ask(
                 text,
                 with_screenshot,
@@ -38,5 +36,7 @@ class ConversationService:
                 execute_tool=self.skill_manager.execute,
                 cancel_event=cancel_event,
             )
+            if text:
+                self.chat_history.add("user", text)
             self.chat_history.add("assistant", reply)
             return reply

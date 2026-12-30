@@ -543,6 +543,8 @@ class KurumiPet(AnimationMixin):
             )
             self.root.after(0, lambda: self._handle_ai_response(r))
         except Exception as e:
+            if self._request_cancel.is_set():
+                return
             print(f"AI处理错误: {e}")
             r = "啊，出错了"
             self.chat_history.add("assistant", r)

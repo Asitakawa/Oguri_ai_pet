@@ -163,6 +163,9 @@ class SkillManager:
             kwargs = json.loads(arguments) if isinstance(arguments, str) else arguments
             if not isinstance(kwargs, dict):
                 return "技能参数必须是对象"
+            missing = self._missing_parameters(sk, kwargs)
+            if missing:
+                return f"技能缺少必填参数: {', '.join(missing)}"
             if sk.get("isolated"):
                 allowed = {p.get("name") for p in sk.get("parameters", [])}
                 filtered = {k: v for k, v in kwargs.items() if k in allowed}
@@ -177,6 +180,31 @@ class SkillManager:
         except Exception as e:
             log.exception("技能执行错误: %s", e)
             return f"技能执行错误: {e}"
+
+    @staticmethod
+    def _missing_parameters(skill, arguments):
+        required = {
+            p.get("name") for p in skill.get("parameters", [])
+            if p.get("required") and p.get("name")
+        }
+        execute_fn = skill.get("execute_fn")
+        if execute_fn is not None:
+            try:
+                signature = inspect.signature(execute_fn)
+                required.update(
+                    parameter.name for parameter in signature.parameters.values()
+                    if (parameter.name != "_pet"
+                        and parameter.default is inspect.Parameter.empty
+                        and parameter.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                               inspect.Parameter.KEYWORD_ONLY))
+                )
+            except (TypeError, ValueError):
+                pass
+        return sorted(
+            name for name in required
+            if name not in arguments or arguments[name] is None
+            or (isinstance(arguments[name], str) and not arguments[name].strip())
+        )
 
     def list_skills(self):
         with self._lock:

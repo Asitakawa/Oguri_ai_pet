@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 
+from core.ai_client import RequestCancelled
 from core.assistant_service import ConversationService
 
 
@@ -54,6 +55,21 @@ def test_cancel_event_is_forwarded():
     ai = AI()
     ConversationService(History(), ai, Skills()).chat("你好", cancel_event=event)
     assert ai.calls[0][-1] is event
+
+
+def test_cancelled_chat_does_not_append_partial_history():
+    class CancelledAI:
+        def ask(self, *args, **kwargs):
+            raise RequestCancelled()
+
+    history = History()
+    try:
+        ConversationService(history, CancelledAI(), Skills()).chat("你好")
+    except RequestCancelled:
+        pass
+    else:
+        raise AssertionError("cancellation should propagate")
+    assert history.items == []
 
 
 def test_empty_text_is_allowed_for_screenshot_only():

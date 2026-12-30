@@ -232,6 +232,8 @@ class AIClient:
                            tools=tools, execute_tool=execute_tool,
                            cancel_event=cancel_event)
         if result is None:
+            if cancel_event is not None and cancel_event.is_set():
+                raise RequestCancelled()
             result = random.choice(cfg.FALLBACK_AI_RESPONSES)
         return result, img_base64
 

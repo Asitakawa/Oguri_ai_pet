@@ -86,6 +86,25 @@ def test_execute_error_returns_message(tmp_path, monkeypatch):
     assert "boom" in result
 
 
+def test_execute_rejects_missing_required_parameters(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    d = tmp_path / "required"
+    (d / "scripts").mkdir(parents=True)
+    (d / "SKILL.md").write_text(
+        "---\nname: required\ndescription: 必填\n---\n\n"
+        "| 参数 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n"
+        "| city | string | 是 | 城市 |\n",
+        encoding="utf-8",
+    )
+    (d / "scripts" / "helper.py").write_text(
+        "def execute(city):\n    return city\n", encoding="utf-8"
+    )
+    manager = SkillManager(DummyPet())
+    assert manager.execute("required", "{}") == "技能缺少必填参数: city"
+    assert manager.execute("required", '{"city":"深圳"}') == "深圳"
+
+
 def test_zip_import_rejects_path_traversal(tmp_path, monkeypatch):
     monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path / "skills"))
     monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
