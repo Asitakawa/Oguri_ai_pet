@@ -31,6 +31,14 @@ from PIL import Image, ImageEnhance, ImageTk
 
 DEFAULT_KEY_COLOR = "#010203"
 
+# A generated 3x3 sheet uses this stable order. Individual PNG files keep
+# taking precedence, so existing installations do not need to be migrated.
+SHEET_ACTIONS = (
+    "stay", "click", "touch",
+    "talk", "think", "happy",
+    "eat", "sleep", "error",
+)
+
 # 缩放用的重采样算法。
 #
 # 不用默认的 LANCZOS：它按 alpha 加权做各向同性滤波，但色键透明下 **alpha
@@ -69,6 +77,13 @@ class PetSprite:
             self.key_color = key_color
         self._raw_images.clear()
         self._img_cache.clear()
+        sheet_path = os.path.join(pic_dir, "sprite_sheet.png")
+        if os.path.exists(sheet_path):
+            try:
+                sheet = Image.open(sheet_path).convert("RGBA")
+                self._raw_images.update(self.split_sprite_sheet(sheet))
+            except (OSError, ValueError) as e:
+                print(f"加载九宫格图片失败: {e}")
         for name in ["click", "stay", "touch", "talk"]:
             path = os.path.join(pic_dir, f"{name}.png")
             if os.path.exists(path):
@@ -76,10 +91,33 @@ class PetSprite:
                     self._raw_images[name] = Image.open(path).convert("RGBA")
                 except Exception as e:
                     print(f"加载图片{name}失败: {e}")
-            else:
+            elif name not in self._raw_images:
                 print(f"图片不存在: {path}")
         self.images = self.build(pet_size)
         self.current_img = self.images.get("stay", self._default_image(pet_size))
+
+    @staticmethod
+    def split_sprite_sheet(sheet, columns: int = 3, rows: int = 3):
+        """Split an exact grid into named RGBA frames.
+
+        The standard sheet is 3x3 and follows ``SHEET_ACTIONS``. A separate
+        helper keeps validation testable without creating a Tk PhotoImage.
+        """
+        if sheet.width % columns or sheet.height % rows:
+            raise ValueError("九宫格图片尺寸必须能被 3 整除")
+        if columns * rows != len(SHEET_ACTIONS):
+            raise ValueError("九宫格动作映射数量不匹配")
+        cell_w = sheet.width // columns
+        cell_h = sheet.height // rows
+        return {
+            SHEET_ACTIONS[index]: sheet.crop((
+                (index % columns) * cell_w,
+                (index // columns) * cell_h,
+                (index % columns + 1) * cell_w,
+                (index // columns + 1) * cell_h,
+            ))
+            for index in range(len(SHEET_ACTIONS))
+        }
 
     def build(self, size, key_color: str | None = None):
         if key_color:

@@ -96,6 +96,16 @@ python main.py
 
 缺少图片时程序仍能启动，但桌宠会显示为透明方块，日志里会提示 `图片不存在`。
 
+也可以提供一张 `resources/images/sprite_sheet.png` 作为九宫格动作图。图片会按从左到右、从上到下切成 9 帧，动作顺序是：
+
+```text
+stay   click  touch
+talk   think  happy
+eat    sleep  error
+```
+
+九宫格帧会补充现有动作，若同时存在同名单张 PNG，单张 PNG 优先。推荐保持透明背景、每格同尺寸、角色锚点一致。
+
 ---
 
 ## 配置大模型（AI 对话）
