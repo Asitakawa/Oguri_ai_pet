@@ -4,6 +4,8 @@ import { api, describeError } from "../api/client";
 import type { ChatMessage } from "../api/types";
 import { escapeHtml } from "../utils";
 
+let deactivateChat: (() => void) | null = null;
+
 function fmtTime(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
@@ -48,6 +50,7 @@ export const Chat: View = {
     </div>`;
   },
   async mount(ctx: Ctx) {
+    let active = true;
     gsap.from(".chat-panel", { opacity: 0, y: 14, duration: 0.35, ease: "power2.out" });
     const listEl = () => document.getElementById("chat-list");
     const inputEl = () => document.getElementById("chat-input") as HTMLInputElement | null;
@@ -56,11 +59,17 @@ export const Chat: View = {
     // 搜索防抖 + 竞态保护：先发的请求可能后返回，用序号丢弃过期结果
     let searchTimer: number | undefined;
     let loadSeq = 0;
+    deactivateChat = () => {
+      active = false;
+      loadSeq += 1;
+      if (searchTimer !== undefined) window.clearTimeout(searchTimer);
+    };
 
     const load = async (q = "") => {
       const seq = ++loadSeq;
       try {
         const { messages } = await api.getHistory(q);
+        if (!active) return;
         if (seq !== loadSeq) return; // 已有更新的请求在飞，丢弃这次结果
         const el = listEl();
         if (el) {
@@ -70,13 +79,14 @@ export const Chat: View = {
         }
         scrollBottom();
       } catch (e) {
-        if (seq !== loadSeq) return;
+        if (!active || seq !== loadSeq) return;
         const el = listEl();
         if (el) el.innerHTML = `<div class="chat-empty">${escapeHtml(describeError(e))}</div>`;
       }
     };
 
     const thinking = (on: boolean) => {
+      if (!active) return;
       const el = listEl();
       if (!el) return;
       const existing = el.querySelector(".chat-thinking");
@@ -96,14 +106,16 @@ export const Chat: View = {
       thinking(true);
       try {
         await api.sendChat(text);
+        if (!active) return;
         await load(searchEl()?.value.trim() ?? "");
       } catch (e) {
+        if (!active) return;
         listEl()?.insertAdjacentHTML(
           "beforeend",
           `<div class="chat-empty">${escapeHtml(describeError(e))}</div>`,
         );
       } finally {
-        thinking(false);
+        if (active) thinking(false);
       }
     };
 
@@ -141,5 +153,11 @@ export const Chat: View = {
     });
 
     void load();
+  },
+  unmount() {
+    // Async API calls may outlive the view. The flag makes their continuations
+    // harmless after the router replaces the DOM.
+    deactivateChat?.();
+    deactivateChat = null;
   },
 };

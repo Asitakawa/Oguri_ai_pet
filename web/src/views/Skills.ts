@@ -12,6 +12,7 @@ const POLL_MS = 6000;
 // 模块级清理句柄；router 每次渲染前都会先 unmount，可安全覆盖
 let pollTimer: number | undefined;
 let visibilityHandler: (() => void) | null = null;
+let deactivateView: (() => void) | null = null;
 
 function stopPolling(): void {
   if (pollTimer !== undefined) {
@@ -44,7 +45,7 @@ function paramInput(p: SkillParam): string {
   const typeAttr = p.type === "boolean" ? "type=\"checkbox\"" : p.type === "number" ? "type=\"number\"" : "type=\"text\"";
   return `
   <label class="param-field">${escapeHtml(p.name)}${p.required ? " *" : ""}
-    <input class="input" data-param="${escapeHtml(p.name)}" data-type="${p.type}" ${typeAttr} placeholder="${escapeHtml(p.description || p.type)}" />
+    <input class="input" data-param="${escapeHtml(p.name)}" data-type="${p.type}" data-required="${p.required ? "true" : "false"}" ${p.required ? "required" : ""} ${typeAttr} placeholder="${escapeHtml(p.description || p.type)}" />
   </label>`;
 }
 
@@ -68,6 +69,11 @@ export const Skills: View = {
     </div>`;
   },
   async mount(ctx: Ctx) {
+    let active = true;
+    deactivateView = () => {
+      active = false;
+      stopPolling();
+    };
     gsap.from(".view-skills .glass-card", { opacity: 0, y: 16, duration: 0.35, ease: "power2.out" });
 
     const listEl = () => document.getElementById("skill-list");
@@ -102,10 +108,12 @@ export const Skills: View = {
     const load = async (force = false) => {
       try {
         const { skills } = await api.getSkills();
+        if (!active) return;
         // 轮询时状态没变就不重绘：否则会打断「详情」面板与手动测试表单
         if (!force && fingerprint(skills) === lastPrint) return;
         renderList(skills);
       } catch (e) {
+        if (!active) return;
         if (lastPrint) return; // 已有内容就别被一次网络抖动清空
         const el = listEl();
         if (el) el.innerHTML = `<div class="chat-empty">${escapeHtml(describeError(e))}</div>`;
@@ -117,6 +125,7 @@ export const Skills: View = {
       if (!el) return;
       try {
         const d = await api.getSkillDetail(name);
+        if (!active) return;
         el.hidden = false;
         el.innerHTML = `
           <header class="card-head">
@@ -145,6 +154,7 @@ export const Skills: View = {
             <pre class="skill-result" id="skill-result" hidden></pre>
           </div>`;
       } catch (e) {
+        if (!active) return;
         el.hidden = false;
         el.innerHTML = `<div class="chat-empty">${escapeHtml(describeError(e))}</div>`;
       }
@@ -188,26 +198,41 @@ export const Skills: View = {
       if (btn.dataset.action === "execute") {
         const name = btn.dataset.name ?? "";
         const args: Record<string, unknown> = {};
+        let invalid = "";
         detailEl()?.querySelectorAll<HTMLInputElement>("[data-param]").forEach((inp) => {
           const pname = inp.dataset.param ?? "";
           const ptype = inp.dataset.type ?? "string";
           if (ptype === "boolean") {
             args[pname] = inp.checked;
           } else if (ptype === "number") {
-            if (inp.value !== "") args[pname] = Number(inp.value);
+            if (inp.value.trim() !== "") {
+              const value = Number(inp.value);
+              if (Number.isFinite(value)) args[pname] = value;
+              else invalid ||= `${pname} 必须是数字`;
+            } else if (inp.dataset.required === "true") {
+              invalid ||= `请填写 ${pname}`;
+            }
           } else if (inp.value.trim() !== "") {
             args[pname] = inp.value.trim();
+          } else if (inp.dataset.required === "true") {
+            invalid ||= `请填写 ${pname}`;
           }
         });
         const msg = document.getElementById("skill-test-msg");
         const result = document.getElementById("skill-result");
         if (msg) {
-          msg.textContent = "执行中…";
-          msg.classList.add("ok");
+          msg.textContent = invalid || "执行中…";
+          msg.classList.toggle("ok", !invalid);
           msg.classList.remove("err");
+        }
+        if (invalid) {
+          msg?.classList.add("err");
+          msg?.classList.remove("ok");
+          return;
         }
         try {
           const r = await api.executeSkill(name, args);
+          if (!active) return;
           if (msg) {
             msg.textContent = "执行完成";
             msg.classList.add("ok");
@@ -218,6 +243,7 @@ export const Skills: View = {
             result.textContent = r.result || "（无返回）";
           }
         } catch (err) {
+          if (!active) return;
           if (msg) {
             msg.textContent = errMsg(err);
             msg.classList.add("err");
@@ -270,9 +296,12 @@ export const Skills: View = {
     document.addEventListener("visibilitychange", visibilityHandler);
 
     await load(true);
+    if (!active) return;
     startPolling();
   },
   unmount() {
+    deactivateView?.();
+    deactivateView = null;
     stopPolling();
   },
 };
