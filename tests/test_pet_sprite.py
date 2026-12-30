@@ -21,3 +21,23 @@ def test_split_sprite_sheet_maps_nine_frames():
 def test_split_sprite_sheet_rejects_invalid_dimensions():
     with pytest.raises(ValueError, match="尺寸"):
         PetSprite.split_sprite_sheet(Image.new("RGBA", (91, 90)))
+
+
+def test_set_image_reports_missing_action_without_touching_label():
+    class Label:
+        def __init__(self):
+            self.calls = []
+
+        def config(self, **kwargs):
+            self.calls.append(kwargs)
+
+    class Pet:
+        def __init__(self):
+            self.label = Label()
+
+    sprite = PetSprite(Pet())
+    sprite.images = {"stay": object()}
+    assert sprite.set_image("think") is False
+    assert sprite.pet.label.calls == []
+    assert sprite.set_image("stay") is True
+    assert len(sprite.pet.label.calls) == 1

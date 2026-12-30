@@ -373,7 +373,8 @@ class KurumiPet(AnimationMixin):
     def _set_pet_image(self, key, auto_reset=None):
         if not self.label or key == getattr(self, '_cur_img_key', None):
             return
-        self.sprite.set_image(key)
+        if not self.sprite.set_image(key):
+            return
         self._cur_img_key = key
         if hasattr(self, '_reset_timer') and self._reset_timer:
             self.root.after_cancel(self._reset_timer)

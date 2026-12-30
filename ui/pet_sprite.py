@@ -172,7 +172,9 @@ class PetSprite:
 
     def set_image(self, key):
         if not self.pet.label:
-            return
+            return False
         img = self.images.get(key)
-        if img:
-            self.pet.label.config(image=img)
+        if not img:
+            return False
+        self.pet.label.config(image=img)
+        return True
