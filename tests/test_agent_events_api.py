@@ -78,11 +78,12 @@ def test_event_store_clear_removes_persisted_events(tmp_path):
 
 def test_event_store_groups_request_timeline(tmp_path):
     store = AgentEventStore(str(tmp_path / "events.db"))
-    store.append(AgentEvent("request.started", "r1", timestamp=1))
+    store.append(AgentEvent("request.started", "r1", timestamp=1, payload={"sessionId": "s1"}))
     store.append(AgentEvent("tool.started", "r1", timestamp=2, payload={"name": "weather"}))
     store.append(AgentEvent("request.completed", "r1", timestamp=3))
     requests = store.recent_requests()
     assert requests[0]["requestId"] == "r1"
+    assert requests[0]["sessionId"] == "s1"
     assert requests[0]["status"] == "completed"
     assert [event["kind"] for event in requests[0]["events"]] == [
         "request.started", "tool.started", "request.completed"

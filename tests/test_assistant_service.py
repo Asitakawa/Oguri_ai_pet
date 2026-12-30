@@ -57,6 +57,13 @@ def test_cancel_event_is_forwarded():
     assert ai.calls[0][-1] is event
 
 
+def test_conversation_service_assigns_stable_session_id():
+    service = ConversationService(History(), AI(), Skills())
+    service.chat("第一句")
+    service.chat("第二句")
+    assert service.session_id
+
+
 def test_cancelled_chat_does_not_append_partial_history():
     class CancelledAI:
         def ask(self, *args, **kwargs):

@@ -96,6 +96,7 @@ class AgentEventStore:
             request_id = event["requestId"]
             item = grouped.setdefault(request_id, {
                 "requestId": request_id,
+                "sessionId": "",
                 "startedAt": event["timestamp"],
                 "updatedAt": event["timestamp"],
                 "status": "running",
@@ -103,6 +104,8 @@ class AgentEventStore:
             })
             item["startedAt"] = min(item["startedAt"], event["timestamp"])
             item["updatedAt"] = max(item["updatedAt"], event["timestamp"])
+            if event["kind"] == "request.started":
+                item["sessionId"] = str(event.get("payload", {}).get("sessionId") or "")
             item["events"].append(event)
             kind = event["kind"]
             if kind == "request.completed":

@@ -129,6 +129,7 @@ export interface AgentEvent {
 }
 export interface AgentRequest {
   requestId: string;
+  sessionId: string;
   startedAt: number;
   updatedAt: number;
   status: "running" | "completed" | "failed" | "cancelled" | string;

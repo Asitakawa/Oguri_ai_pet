@@ -41,6 +41,7 @@ def test_runtime_emits_safe_lifecycle_events():
     ]
     assert events[0].request_id == events[1].request_id
     assert events[0].payload["history_size"] == 1
+    assert events[0].payload["sessionId"] == ""
     assert events[1].payload == {"name": "demo", "permission": "local", "argument_chars": 2}
     assert events[2].payload["name"] == "demo"
     assert events[2].payload["result_chars"] == len("demo:{}")
@@ -107,3 +108,10 @@ def test_tool_permission_is_recorded_without_arguments():
     events = []
     AgentRuntime(AI(), NetworkTools(), events.append).ask("你好")
     assert events[1].payload["permission"] == "network"
+
+
+def test_runtime_keeps_session_id_across_request_events():
+    events = []
+    AgentRuntime(AI(), Tools(), events.append).ask("你好", session_id="session-1")
+    assert events[0].payload["sessionId"] == "session-1"
+    assert events[-1].payload["sessionId"] == "session-1"

@@ -6,6 +6,7 @@ history, context size, and skill execution stay consistent across entrypoints.
 from __future__ import annotations
 
 import threading
+import uuid
 from typing import Any
 
 from core import config as cfg
@@ -19,6 +20,7 @@ class ConversationService:
         self.ai = ai
         self.skill_manager = skill_manager
         self.runtime = runtime or AgentRuntime(ai, skill_manager)
+        self.session_id = uuid.uuid4().hex
         self._lock = threading.Lock()
 
     def chat(self, user_message: str, *, with_screenshot: bool = False,
@@ -36,6 +38,7 @@ class ConversationService:
                 with_screenshot,
                 history_context=context,
                 cancel_event=cancel_event,
+                session_id=self.session_id,
             )
             if text:
                 self.chat_history.add("user", text)

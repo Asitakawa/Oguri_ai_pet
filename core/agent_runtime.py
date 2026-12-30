@@ -112,6 +112,7 @@ class AgentEventBus:
             request_id = event["requestId"]
             item = grouped.setdefault(request_id, {
                 "requestId": request_id,
+                "sessionId": "",
                 "startedAt": event["timestamp"],
                 "updatedAt": event["timestamp"],
                 "status": "running",
@@ -119,6 +120,8 @@ class AgentEventBus:
             })
             item["startedAt"] = min(item["startedAt"], event["timestamp"])
             item["updatedAt"] = max(item["updatedAt"], event["timestamp"])
+            if event["kind"] == "request.started":
+                item["sessionId"] = str(event.get("payload", {}).get("sessionId") or "")
             item["events"].append(event)
             if event["kind"] == "request.completed":
                 item["status"] = "completed"
@@ -209,10 +212,12 @@ class AgentRuntime:
 
     def ask(self, user_message: str, with_screenshot: bool = False,
             history_context: Optional[List[dict]] = None,
-            cancel_event: Optional[threading.Event] = None):
+            cancel_event: Optional[threading.Event] = None,
+            session_id: Optional[str] = None):
         request_id = uuid.uuid4().hex
         started = time.perf_counter()
         self._emit("request.started", request_id, {
+            "sessionId": session_id or "",
             "with_screenshot": bool(with_screenshot),
             "history_size": len(history_context or []),
         })
@@ -228,17 +233,20 @@ class AgentRuntime:
                 ask_kwargs["cancel_event"] = cancel_event
             result = self.ai.ask(user_message, with_screenshot, **ask_kwargs)
             self._emit("request.completed", request_id, {
+                "sessionId": session_id or "",
                 "reply_chars": len(result[0]) if result and result[0] else 0,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             })
             return result
         except RequestCancelled:
             self._emit("request.cancelled", request_id, {
+                "sessionId": session_id or "",
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             })
             raise
         except Exception as exc:
             self._emit("request.failed", request_id, {
+                "sessionId": session_id or "",
                 "error_type": type(exc).__name__,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             })
