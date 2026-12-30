@@ -157,13 +157,15 @@ class SkillManager:
             })
         return tools
 
-    def execute(self, name, arguments: str = "{}"):
+    def execute(self, name, arguments: str = "{}", *, approved: bool = False):
         with self._lock:
             if name not in self._skills:
                 return f"未知技能: {name}"
             sk = self._skills[name]
             if not self._config.get(name, True):
                 return f"技能已停用: {name}"
+            if sk.get("permission") in {"desktop", "sensitive"} and not approved:
+                return f"技能需要确认后才能执行: {name}"
         if not sk["execute_fn"] and not sk.get("isolated"):
             return f"技能 {name} 没有后端实现"
         try:

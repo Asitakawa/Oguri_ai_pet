@@ -126,6 +126,21 @@ def test_declared_parameter_types_are_normalized_and_rejected(tmp_path, monkeypa
     assert "类型错误" in manager.execute("typed", '{"count":"3.5","enabled":true}')
 
 
+def test_restricted_skill_requires_approval(tmp_path, monkeypatch):
+    monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path))
+    monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))
+    d = tmp_path / "sensitive"
+    (d / "scripts").mkdir(parents=True)
+    (d / "SKILL.md").write_text(
+        "---\nname: sensitive\ndescription: 敏感\npermission: sensitive\n---\n",
+        encoding="utf-8",
+    )
+    (d / "scripts" / "helper.py").write_text("def execute():\n    return 'ok'\n", encoding="utf-8")
+    manager = SkillManager(DummyPet())
+    assert manager.execute("sensitive") == "技能需要确认后才能执行: sensitive"
+    assert manager.execute("sensitive", approved=True) == "ok"
+
+
 def test_zip_import_rejects_path_traversal(tmp_path, monkeypatch):
     monkeypatch.setattr("core.skill_system.manager.SKILLS_DIR", str(tmp_path / "skills"))
     monkeypatch.setattr("core.skill_system.manager.CONFIG_PATH", str(tmp_path / "cfg.json"))

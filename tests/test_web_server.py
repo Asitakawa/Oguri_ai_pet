@@ -716,6 +716,20 @@ def test_skill_execute(client):
     assert data["result"] == "weather 执行结果"
 
 
+def test_skill_execute_forwards_explicit_approval(client, server, monkeypatch):
+    captured = {}
+
+    def execute(name, arguments="{}", *, approved=False):
+        captured.update(name=name, arguments=arguments, approved=approved)
+        return "ok"
+
+    monkeypatch.setattr(server.pet.skill_manager, "execute", execute)
+    code, data = client.json("POST", "/api/skills/desktop/execute",
+                             {"arguments": {}, "approved": True})
+    assert code == 200 and data["result"] == "ok"
+    assert captured["approved"] is True
+
+
 def test_skill_delete(client):
     code, data = client.json("DELETE", "/api/skills/weather")
     assert code == 200 and data["ok"] is True

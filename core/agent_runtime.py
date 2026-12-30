@@ -7,6 +7,7 @@ boundary without changing the Tk or management-panel entry points.
 """
 from __future__ import annotations
 
+import inspect
 import threading
 import time
 import uuid
@@ -88,18 +89,62 @@ class ToolRegistry:
     the model layer.
     """
 
-    def __init__(self, source: Any) -> None:
+    def __init__(self, source: Any, approval_checker: Optional[Callable[..., bool]] = None) -> None:
         self.source = source
+        self.approval_checker = approval_checker
 
     def schemas(self) -> List[dict]:
         getter = getattr(self.source, "get_tools", None)
         return list(getter() if getter is not None else [])
 
-    def execute(self, name: str, arguments: str) -> str:
+    def execute(self, name: str, arguments: str, approved: Optional[bool] = None) -> str:
+        permission = self.permission_for(name)
+        if approved is None:
+            approved = self.approval_granted(name, arguments, permission)
+        if permission in {"desktop", "sensitive"} and not approved:
+            return f"工具需要确认后才能执行: {name}"
         executor = getattr(self.source, "execute", None)
         if executor is None:
             return f"工具不可用: {name}"
+        if permission in {"desktop", "sensitive"}:
+            try:
+                if "approved" in inspect.signature(executor).parameters:
+                    return str(executor(name, arguments, approved=True))
+            except (TypeError, ValueError):
+                pass
         return str(executor(name, arguments))
+
+    def approval_granted(self, name: str, arguments: str, permission: Optional[str] = None) -> bool:
+        permission = permission or self.permission_for(name)
+        return permission not in {"desktop", "sensitive"} or self._approved(name, arguments, permission)
+
+    def permission_for(self, name: str) -> str:
+        """Read a skill's declared permission without importing user code."""
+        detail_getter = getattr(self.source, "get_skill_detail", None)
+        if detail_getter is not None:
+            try:
+                detail = detail_getter(name) or {}
+                permission = str(detail.get("permission") or "local")
+                if permission in {"local", "network", "desktop", "sensitive"}:
+                    return permission
+            except Exception:
+                pass
+        return "local"
+
+    def _approved(self, name: str, arguments: str, permission: str) -> bool:
+        checker = self.approval_checker
+        if checker is None:
+            return False
+        try:
+            return bool(checker(name, arguments, permission))
+        except TypeError:
+            # Keep simple two-argument callbacks convenient for embedders.
+            try:
+                return bool(checker(name, arguments))
+            except Exception:
+                return False
+        except Exception:
+            return False
 
 
 class AgentRuntime:
@@ -144,12 +189,22 @@ class AgentRuntime:
         """Wrap tool execution with a redacted lifecycle trace."""
         def execute(name: str, arguments: str) -> str:
             started = time.perf_counter()
+            permission = self.tools.permission_for(name)
             self._emit("tool.started", request_id, {
                 "name": str(name),
+                "permission": permission,
                 "argument_chars": len(arguments) if isinstance(arguments, str) else 0,
             })
+            approved = self.tools.approval_granted(name, arguments, permission)
+            if not approved:
+                self._emit("tool.denied", request_id, {
+                    "name": str(name),
+                    "permission": permission,
+                    "reason": "approval_required",
+                })
+                return f"工具需要确认后才能执行: {name}"
             try:
-                result = self.tools.execute(name, arguments)
+                result = self.tools.execute(name, arguments, approved=approved)
             except Exception as exc:
                 self._emit("tool.failed", request_id, {
                     "name": str(name),

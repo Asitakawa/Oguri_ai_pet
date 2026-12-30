@@ -165,8 +165,8 @@ export const api = {
   toggleSkill(name: string, enabled: boolean): Promise<{ ok: boolean }> {
     return request(`/api/skills/${encodeURIComponent(name)}/toggle`, { method: "POST", body: JSON.stringify({ enabled }) });
   },
-  executeSkill(name: string, args: Record<string, unknown>): Promise<{ result: string }> {
-    return request(`/api/skills/${encodeURIComponent(name)}/execute`, { method: "POST", body: JSON.stringify({ arguments: args }) });
+  executeSkill(name: string, args: Record<string, unknown>, approved = true): Promise<{ result: string }> {
+    return request(`/api/skills/${encodeURIComponent(name)}/execute`, { method: "POST", body: JSON.stringify({ arguments: args, approved }) });
   },
   deleteSkill(name: string): Promise<{ ok: boolean }> {
     return request(`/api/skills/${encodeURIComponent(name)}`, { method: "DELETE" });

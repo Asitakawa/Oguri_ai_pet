@@ -842,7 +842,16 @@ class ManagementServer:
                 name = unquote(rest[: -len("/execute")])
                 args = data.get("arguments") or {}
                 if hasattr(p, "skill_manager") and hasattr(p.skill_manager, "execute"):
-                    result = p.skill_manager.execute(name, json.dumps(args, ensure_ascii=False))
+                    try:
+                        result = p.skill_manager.execute(
+                            name,
+                            json.dumps(args, ensure_ascii=False),
+                            approved=bool(data.get("approved")),
+                        )
+                    except TypeError:
+                        # Keep compatibility with embedders using the old
+                        # two-argument skill-manager protocol.
+                        result = p.skill_manager.execute(name, json.dumps(args, ensure_ascii=False))
                 else:
                     result = "技能管理器不可用"
                 self._send_json(handler, 200, {"result": result})

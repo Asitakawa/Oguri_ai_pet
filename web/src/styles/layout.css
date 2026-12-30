@@ -437,6 +437,8 @@
 .activity-kind { color: var(--c-mint-deep); font-size: 16px; text-align: center; }
 .activity-row.failed .activity-kind,
 .activity-row.failed .activity-label { color: var(--danger-text); }
+.activity-row.denied .activity-kind,
+.activity-row.denied .activity-label { color: var(--c-sky-deep); }
 .activity-label { color: var(--c-text-strong); }
 .activity-id, .activity-row time { color: var(--c-ash-dark); font-variant-numeric: tabular-nums; }
 .activity-empty { padding: 10px 8px; color: var(--c-ash-dark); font-size: 12px; }

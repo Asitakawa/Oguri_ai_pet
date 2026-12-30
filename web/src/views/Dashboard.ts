@@ -21,6 +21,7 @@ function fmtAgentEvent(event: AgentEvent): string {
     "tool.started": "开始调用技能",
     "tool.completed": "技能调用完成",
     "tool.failed": "技能调用失败",
+    "tool.denied": "技能等待确认",
   };
   const label = labels[event.kind] ?? event.kind;
   const name = typeof event.payload.name === "string" ? event.payload.name : "";
@@ -149,8 +150,8 @@ export const Dashboard: View = {
       if (!activityList) return;
       activityList.innerHTML = events.length
         ? events.slice(0, 8).map((event) => `
-          <div class="activity-row ${event.kind.endsWith("failed") ? "failed" : ""}">
-            <span class="activity-kind">${event.kind.endsWith("failed") ? "!" : "•"}</span>
+          <div class="activity-row ${event.kind.endsWith("failed") ? "failed" : event.kind.endsWith("denied") ? "denied" : ""}">
+            <span class="activity-kind">${event.kind.endsWith("failed") ? "!" : event.kind.endsWith("denied") ? "⚠" : "•"}</span>
             <span class="activity-label">${escapeHtml(fmtAgentEvent(event))}</span>
             <span class="activity-id">${escapeHtml(event.requestId.slice(0, 8))}</span>
             <time>${fmtEventTime(event.timestamp)}</time>
