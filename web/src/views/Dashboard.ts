@@ -22,7 +22,9 @@ function fmtAgentEvent(event: AgentEvent): string {
     "tool.completed": "技能调用完成",
     "tool.failed": "技能调用失败",
   };
-  return labels[event.kind] ?? event.kind;
+  const label = labels[event.kind] ?? event.kind;
+  const name = typeof event.payload.name === "string" ? event.payload.name : "";
+  return name ? `${label} · ${name}` : label;
 }
 
 function fmtEventTime(timestamp: number): string {

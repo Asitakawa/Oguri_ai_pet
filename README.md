@@ -59,6 +59,7 @@
 > - `reminders.json` — 安排表
 > - `skills_config.json` / `games.json` — 技能与游戏开关
 > - `logs/kurumi.log` — 运行日志（1MB 轮转，保留 3 份，管理面板 token 已打码）
+> - `agent_events.db` — Agent 请求与技能调用的脱敏事件记录（自动限制数量）
 >
 > 这些是你自己的数据，**请勿随意删除**。分享 EXE 给他人时不要一起打包。
 >
@@ -433,6 +434,7 @@ core/                       领域层
 ├── reminder.py             安排表后端 + 调度线程
 ├── ai_client.py            AI 客户端（多厂商 + Function Calling + 截图）
 ├── agent_runtime.py        Agent 请求边界（请求 ID / 事件 / 取消 / 工具注册）
+├── agent_event_store.py    Agent 事件 SQLite 持久化（限量、脱敏）
 ├── assistant_service.py    统一对话入口（输入条 / 管理面板）
 ├── ai_providers.py         厂商/模型预设 + .env 读写 + 连接测试
 ├── prompts.py              截图分析 Prompt
