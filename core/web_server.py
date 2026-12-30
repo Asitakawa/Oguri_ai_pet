@@ -33,6 +33,7 @@ log = get_logger("web_server")
 
 DEFAULT_POLL_INTERVAL = 5.0
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
+MAX_LOG_TAIL_BYTES = 2 * 1024 * 1024
 
 
 class RequestPayloadError(ValueError):
@@ -729,6 +730,9 @@ class ManagementServer:
                 self._send_json(handler, 200, self._games_payload(clear_active=True))
                 return
 
+            self._send_json(handler, 404, {"error": "game route not found"})
+            return
+
         if path == "/api/memory":
             mf = getattr(p, "memory_facts", None)
             if mf is None:
@@ -863,6 +867,9 @@ class ManagementServer:
                     f.seek(read_start)
                     buf = f.read(pos - read_start) + buf
                     pos = read_start
+                    if len(buf) >= MAX_LOG_TAIL_BYTES:
+                        buf = buf[-MAX_LOG_TAIL_BYTES:]
+                        break
                 text = buf.decode("utf-8", errors="replace")
                 return text.splitlines()[-lines:]
         except OSError:

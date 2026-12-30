@@ -730,6 +730,12 @@ def test_unknown_post_route_404(client):
     assert code == 404
 
 
+def test_unknown_game_post_route_404(client):
+    code, data = client.json("POST", "/api/games/nope", {})
+    assert code == 404
+    assert data["error"] == "game route not found"
+
+
 # ── 日志读取 ────────────────────────────
 def test_log_tail_reads_last_lines(server, tmp_path, monkeypatch):
     log_dir = tmp_path / "logs"
@@ -745,6 +751,15 @@ def test_log_tail_reads_last_lines(server, tmp_path, monkeypatch):
 def test_log_tail_missing_file(server, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "_log_file_path", lambda: str(tmp_path / "nope.log"))
     assert server._read_log_tail(10) == []
+
+
+def test_log_tail_caps_a_single_unterminated_line(server, tmp_path, monkeypatch):
+    log_file = tmp_path / "huge.log"
+    log_file.write_bytes(b"x" * (ws_mod.MAX_LOG_TAIL_BYTES * 2))
+    monkeypatch.setattr(server, "_log_file_path", lambda: str(log_file))
+    lines = server._read_log_tail(10)
+    assert len(lines) == 1
+    assert len(lines[0]) <= ws_mod.MAX_LOG_TAIL_BYTES
 
 
 def test_log_new_returns_only_appended_bytes(server, tmp_path, monkeypatch):
