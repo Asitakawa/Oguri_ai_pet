@@ -285,17 +285,18 @@ class ManagementServer:
         service = getattr(p, "assistant", None)
         if service is not None:
             return service.chat(text)
+        from core.agent_runtime import AgentRuntime
+
         ctx = p.chat_history.get_context(cfg.MEMORY_CONTEXT_SIZE)
         text = (text or "").strip()
-        if text:
-            p.chat_history.add("user", text)
-        r, _ = p.ai.ask(
+        runtime = AgentRuntime(p.ai, p.skill_manager)
+        r, _ = runtime.ask(
             text or "看看屏幕",
             False,
             history_context=ctx,
-            tools=p.skill_manager.get_tools(),
-            execute_tool=p.skill_manager.execute,
         )
+        if text:
+            p.chat_history.add("user", text)
         p.chat_history.add("assistant", r)
         try:
             root = getattr(p, "root", None)

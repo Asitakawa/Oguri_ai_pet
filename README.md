@@ -422,6 +422,7 @@ core/                       领域层
 ├── autostart.py            开机自启（启动目录快捷方式）
 ├── reminder.py             安排表后端 + 调度线程
 ├── ai_client.py            AI 客户端（多厂商 + Function Calling + 截图）
+├── agent_runtime.py        Agent 请求边界（请求 ID / 事件 / 取消 / 工具注册）
 ├── assistant_service.py    统一对话入口（输入条 / 管理面板）
 ├── ai_providers.py         厂商/模型预设 + .env 读写 + 连接测试
 ├── prompts.py              截图分析 Prompt
@@ -506,7 +507,7 @@ pyinstaller --onefile --windowed --icon=icon.ico ^
 - **仓库换行统一为 LF**：`.gitattributes` 强制 `* text=auto eol=lf`。这是必要的——`core/skill_system/manager.py` 曾在 git 里以二进制 blob 存储（含字面 CR 字节），配合 `core.autocrlf=true` 每次 checkout 都会产生 `\r\r\n`，在此文件上运行 `ruff --fix` 会写出**语法损坏的代码**。修改该文件后请确认 `git ls-files --eol` 显示 `i/lf`。
 - **管理面板 token 不落盘**：桌宠重启后旧页面失效，需重新从右键菜单打开。
 - **图片素材不能包含透明键色**：Tk 在 Windows 上只能做色键透明，程序会从素材里自动挑一个**没用到的深色**当键色（通常是 `#010203`），所以你的素材里出现纯黑像素是安全的。但如果素材里恰好用了那个色值，那一块会被挖空。
-- **测试范围**：`core/ai_client.py` 已覆盖请求与工具调用安全；`ai_providers.py` 与 `ui/` 各窗口模块仍缺少完整单元测试（分别依赖网络与真实 Tk）。
+- **测试范围**：`core/ai_client.py` 与 `ai_providers.py` 已覆盖请求、工具调用和连接错误；`ui/` 各窗口模块仍缺少完整单元测试（依赖真实 Tk）。
 - **`npm run dev` 不可用**：前端没配 `server.proxy`，而后端是随机端口 + 随机 token，改完前端请用 `npm run build` 后经桌宠托管的页面验证。
 - **仅支持主显示器**：`winfo_screenwidth` 只反映主屏，副屏区域无法进入；分辨率变化会在 15 秒内被发现并把桌宠拉回可见区，但不会主动迁移到副屏。
 
