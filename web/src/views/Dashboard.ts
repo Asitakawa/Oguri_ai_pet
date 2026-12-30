@@ -171,11 +171,16 @@ export const Dashboard: View = {
       if (!requestList) return;
       requestList.innerHTML = requests.length
         ? requests.slice(0, 6).map((request) => `
-          <div class="request-row request-${escapeHtml(request.status)}">
-            <span class="request-status">${escapeHtml(requestStatusLabel(request.status))}</span>
-            <span class="request-id">${escapeHtml(request.requestId.slice(0, 8))}</span>
-            <span class="request-count">${request.events.length} 个事件</span>
-            <time>${fmtEventTime(request.updatedAt)}</time>
+          <div class="request-card">
+            <button class="request-row request-${escapeHtml(request.status)}" data-request-id="${escapeHtml(request.requestId)}">
+              <span class="request-status">${escapeHtml(requestStatusLabel(request.status))}</span>
+              <span class="request-id">${escapeHtml(request.requestId.slice(0, 8))}</span>
+              <span class="request-count">${request.events.length} 个事件</span>
+              <time>${fmtEventTime(request.updatedAt)}</time>
+            </button>
+            <div class="request-detail" data-request-detail="${escapeHtml(request.requestId)}" hidden>
+              ${request.events.map((event) => `<div class="request-event"><span>${escapeHtml(fmtAgentEvent(event))}</span><time>${fmtEventTime(event.timestamp)}</time></div>`).join("")}
+            </div>
           </div>`).join("")
         : '<div class="activity-empty">等待下一次请求…</div>';
     };
@@ -185,6 +190,14 @@ export const Dashboard: View = {
     };
     refreshActivity();
     activityTimer = window.setInterval(refreshActivity, 2500);
+    requestList?.addEventListener("click", (event) => {
+      const target = (event.target as HTMLElement).closest<HTMLElement>("[data-request-id]");
+      if (!target) return;
+      const requestId = target.dataset.requestId ?? "";
+      const detail = Array.from(requestList.querySelectorAll<HTMLElement>("[data-request-detail]"))
+        .find((item) => item.dataset.requestDetail === requestId);
+      if (detail) detail.hidden = !detail.hidden;
+    });
     document.getElementById("clear-agent-activity")?.addEventListener("click", async () => {
       if (!window.confirm("确定清除本地 Agent 调用记录吗？")) return;
       try {
