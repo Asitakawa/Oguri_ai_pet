@@ -537,6 +537,14 @@ def test_save_api_rejects_short_key(client):
     assert "太短" in data["error"]
 
 
+def test_save_api_rejects_unknown_model(client):
+    code, data = client.json("POST", "/api/settings/api",
+                             {"provider": "openai", "model": "not-a-real-model",
+                              "apiKey": "sk-" + "y" * 20})
+    assert code == 400
+    assert "不支持" in data["error"]
+
+
 def test_test_connection_endpoint(client):
     code, data = client.json("POST", "/api/settings/api/test",
                              {"provider": "openai", "model": "gpt-4o",

@@ -66,6 +66,16 @@ def get_chat_url(key: str) -> str:
     return p["chat_url"] if p else ""  # type: ignore[return-value]
 
 
+def validate_selection(provider: str, model: str) -> Tuple[bool, str]:
+    """Validate UI/API selections against the local provider registry."""
+    info = get_provider(provider)
+    if info is None:
+        return False, "未知厂商"
+    if model not in get_models(provider):
+        return False, "该厂商不支持所选模型"
+    return True, ""
+
+
 def _obfuscate(key: str) -> str:
     return base64.b64encode(key.encode()).decode()
 

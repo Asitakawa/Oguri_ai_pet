@@ -25,6 +25,7 @@ from core.ai_providers import (
     load_api_settings,
     save_api_settings,
     test_connection,
+    validate_selection,
 )
 from core.paths import get_log_dir, get_resource_path
 from utils.logger import get_logger
@@ -616,6 +617,10 @@ class ManagementServer:
             if len(key) < 10:
                 self._send_json(handler, 400, {"error": "API Key 太短"})
                 return
+            valid, message = validate_selection(provider, model)
+            if not valid:
+                self._send_json(handler, 400, {"error": message})
+                return
             save_api_settings(provider, model, key)
             if hasattr(p, "ai") and p.ai is not None:
                 p.ai.switch(provider, model, key)
@@ -630,6 +635,10 @@ class ManagementServer:
                 key = load_api_settings()["api_key"]
             if len(key) < 10:
                 self._send_json(handler, 400, {"error": "API Key 太短"})
+                return
+            valid, message = validate_selection(provider, model)
+            if not valid:
+                self._send_json(handler, 400, {"ok": False, "message": message})
                 return
             ok, msg = test_connection(provider, key, model)
             self._send_json(handler, 200, {"ok": ok, "message": msg})
