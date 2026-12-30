@@ -1,12 +1,12 @@
 """聊天记忆管理 — 线程安全 + 防抖批量写盘"""
 from __future__ import annotations
 
-import threading
-import time
-import uuid
 import json
 import os
 import sqlite3
+import threading
+import time
+import uuid
 from typing import Dict, List, Optional
 
 from utils.json_store import JsonStore
