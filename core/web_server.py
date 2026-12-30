@@ -859,6 +859,13 @@ class ManagementServer:
                 self.pet.chat_history.clear()
             self._send_json(handler, 200, {"ok": True})
             return
+        if path == "/api/agent/events":
+            bus = getattr(self.pet, "agent_events", None)
+            clear = getattr(bus, "clear", None)
+            if clear is not None:
+                clear()
+            self._send_json(handler, 200, {"ok": True})
+            return
         if path == "/api/memory":
             mf = getattr(self.pet, "memory_facts", None)
             if mf is None:

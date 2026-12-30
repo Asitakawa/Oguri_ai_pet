@@ -44,3 +44,10 @@ def test_event_bus_caps_persistent_store_reads_to_bus_limit(tmp_path):
         bus.emit(AgentEvent(str(index), f"r{index}", timestamp=index))
 
     assert [event["kind"] for event in bus.recent(10)] == ["3", "2"]
+
+
+def test_event_store_clear_removes_persisted_events(tmp_path):
+    store = AgentEventStore(str(tmp_path / "events.db"))
+    store.append(AgentEvent("request.started", "r1"))
+    store.clear()
+    assert store.recent() == []

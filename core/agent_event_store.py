@@ -83,6 +83,11 @@ class AgentEventStore:
             })
         return result
 
+    def clear(self) -> None:
+        """Delete all persisted traces for the local privacy control."""
+        with self._lock, self._connect() as connection:
+            connection.execute("DELETE FROM agent_events")
+
 
 def _bounded_limit(value: object, maximum: int, default: int = 50) -> int:
     """Return a safe positive limit for API and internal callers."""

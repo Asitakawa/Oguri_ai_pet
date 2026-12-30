@@ -69,6 +69,16 @@ class AgentEventBus:
             events = list(self._events)[-bounded:]
         return [event.to_dict() for event in reversed(events)]
 
+    def clear(self) -> None:
+        with self._lock:
+            self._events.clear()
+        if self._store is not None:
+            try:
+                self._store.clear()
+            except Exception:
+                # Clearing the optional disk trace must not break the UI.
+                return
+
 
 class ToolRegistry:
     """Adapter around the existing skill manager.

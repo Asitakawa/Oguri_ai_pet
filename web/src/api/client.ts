@@ -103,6 +103,9 @@ export const api = {
   getAgentEvents(limit = 30): Promise<{ events: AgentEvent[] }> {
     return request(`/api/agent/events?limit=${Math.max(1, Math.min(200, limit))}`);
   },
+  clearAgentEvents(): Promise<{ ok: boolean }> {
+    return request("/api/agent/events", { method: "DELETE" });
+  },
   feed() {
     return request<import("./types").StatusPayload>("/api/pet/feed", { method: "POST" });
   },

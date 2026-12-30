@@ -348,6 +348,13 @@ def test_agent_events_returns_recent_lifecycle_trace(client, server):
     assert data["events"][0]["payload"] == {"reply_chars": 4}
 
 
+def test_agent_events_can_be_cleared_with_authentication(client, server):
+    server.pet.agent_events.emit(AgentEvent("request.started", "r1"))
+    code, data = client.json("DELETE", "/api/agent/events")
+    assert code == 200 and data["ok"] is True
+    assert server.pet.agent_events.recent() == []
+
+
 def test_status_survives_pet_missing_attrs(tmp_path):
     class Bare:
         pass

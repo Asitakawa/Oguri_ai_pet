@@ -107,7 +107,7 @@ export const Dashboard: View = {
           </div>`)}
       </section>
       <section class="glass-card dash-activity">
-        <header class="card-head"><h3>Agent 活动</h3><span class="activity-hint">最近请求</span></header>
+        <header class="card-head"><h3>Agent 活动</h3><span class="activity-hint">最近请求</span><button class="btn btn-sm" id="clear-agent-activity">清除记录</button></header>
         <div class="activity-list" id="agent-activity-list"><div class="activity-empty">等待下一次请求…</div></div>
       </section>
       <section class="glass-card dash-terminal" id="dash-terminal">
@@ -162,6 +162,15 @@ export const Dashboard: View = {
     };
     refreshActivity();
     activityTimer = window.setInterval(refreshActivity, 2500);
+    document.getElementById("clear-agent-activity")?.addEventListener("click", async () => {
+      if (!window.confirm("确定清除本地 Agent 调用记录吗？")) return;
+      try {
+        await api.clearAgentEvents();
+        renderActivity([]);
+      } catch {
+        /* keep the existing trace visible when the request fails */
+      }
+    });
     closeActivity = () => {
       if (activityTimer !== undefined) window.clearInterval(activityTimer);
       activityTimer = undefined;
