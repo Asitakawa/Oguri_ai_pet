@@ -18,6 +18,9 @@ function fmtAgentEvent(event: AgentEvent): string {
     "request.completed": "请求完成",
     "request.cancelled": "请求取消",
     "request.failed": "请求失败",
+    "tool.started": "开始调用技能",
+    "tool.completed": "技能调用完成",
+    "tool.failed": "技能调用失败",
   };
   return labels[event.kind] ?? event.kind;
 }

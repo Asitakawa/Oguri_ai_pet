@@ -33,9 +33,14 @@ def test_runtime_emits_safe_lifecycle_events():
     events = []
     result = AgentRuntime(AI(), Tools(), events.append).ask("你好", history_context=[{"role": "user"}])
     assert result[0] == "回答"
-    assert [event.kind for event in events] == ["request.started", "request.completed"]
+    assert [event.kind for event in events] == [
+        "request.started", "tool.started", "tool.completed", "request.completed"
+    ]
     assert events[0].request_id == events[1].request_id
     assert events[0].payload["history_size"] == 1
+    assert events[1].payload == {"name": "demo", "argument_chars": 2}
+    assert events[2].payload["name"] == "demo"
+    assert events[2].payload["result_chars"] == len("demo:{}")
 
 
 def test_runtime_emits_cancelled_event():

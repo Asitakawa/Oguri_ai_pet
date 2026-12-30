@@ -96,7 +96,7 @@ class AgentRuntime:
             ask_kwargs = {
                 "history_context": history_context,
                 "tools": self.tools.schemas(),
-                "execute_tool": self.tools.execute,
+                "execute_tool": self._tool_executor(request_id),
             }
             if cancel_event is not None:
                 ask_kwargs["cancel_event"] = cancel_event
@@ -111,6 +111,31 @@ class AgentRuntime:
         except Exception as exc:
             self._emit("request.failed", request_id, {"error_type": type(exc).__name__})
             raise
+
+    def _tool_executor(self, request_id: str) -> Callable[[str, str], str]:
+        """Wrap tool execution with a redacted lifecycle trace."""
+        def execute(name: str, arguments: str) -> str:
+            started = time.perf_counter()
+            self._emit("tool.started", request_id, {
+                "name": str(name),
+                "argument_chars": len(arguments) if isinstance(arguments, str) else 0,
+            })
+            try:
+                result = self.tools.execute(name, arguments)
+            except Exception as exc:
+                self._emit("tool.failed", request_id, {
+                    "name": str(name),
+                    "error_type": type(exc).__name__,
+                })
+                raise
+            self._emit("tool.completed", request_id, {
+                "name": str(name),
+                "result_chars": len(result),
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            })
+            return result
+
+        return execute
 
     def _emit(self, kind: str, request_id: str, payload: Optional[Dict[str, Any]] = None) -> None:
         if self.event_sink is None:
