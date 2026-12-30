@@ -528,7 +528,7 @@ class ManagementServer:
             if path == "/api/history":
                 q = parse_qs(parsed.query).get("q", [""])[0].strip()
                 msgs = (self.pet.chat_history.search(q)
-                        if q else self.pet.chat_history.history)
+                        if q else self.pet.chat_history.get_context(1000))
                 self._send_json(handler, 200, {"messages": msgs[-1000:]})
                 return
             if path == "/api/history/export":
@@ -768,7 +768,7 @@ class ManagementServer:
                 return
             is_zip = filename.lower().endswith(".zip")
             try:
-                raw = base64.b64decode(b64)
+                raw = base64.b64decode(b64, validate=True)
             except Exception:
                 self._send_json(handler, 400, {"error": "base64 解码失败"})
                 return

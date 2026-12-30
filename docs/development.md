@@ -112,8 +112,9 @@ web/     管理面板前端：零框架 TS
 | `reminders.json` | `reminder` | 安排表 |
 | `skills_config.json` / `games.json` | `skill_manager` / `GameManager` | 开关 |
 
-**写盘一律用 `utils.persistence.atomic_write_json/text` 的临时文件 + `os.replace`**。
-桌宠被强杀是常态，直接 `open(..., "w")` 会留下半截 JSON。
+JSON 数据由 `utils.json_store.JsonStore` 统一读写，文本配置仍使用
+`utils.persistence.atomic_write_text`。写入经过临时文件 + `os.replace`，桌宠被强杀时不会留下半截 JSON。
+读取遇到损坏文档会把原文件移动到同目录的 `.corrupt.<时间戳>` 备份，再使用模块默认值启动，方便恢复数据。
 
 ### 计数放在 core 层，不要放 UI 层
 
@@ -232,7 +233,7 @@ git ls-files --eol core/skill_system/manager.py
 
 ## 6. 测试现状
 
-270 个测试，覆盖：
+298 个测试，覆盖：
 
 | 文件 | 测试数 | 覆盖 |
 |------|-------|------|
@@ -250,8 +251,9 @@ git ls-files --eol core/skill_system/manager.py
 | `test_chat_history.py` | 8 | 聊天记忆读写与运行期裁剪 |
 | `test_skill_manager.py` | 8 | 技能注册、tools 构建、导入安全、worker 隔离、异常兜底 |
 | `test_game.py` | 4 | 一飞冲天落地台词分档 |
+| `test_json_store.py` | 4 | 缺失/损坏 JSON、类型解码、原子保存与删除 |
 
-整套约 8 秒跑完。**仍然没有测试覆盖**：`core/ai_client.py` 与 `ai_providers.py`
+整套约 8 秒跑完。**仍然没有测试覆盖**：`ai_providers.py`（依赖网络）
 （依赖网络）、`ui/` 各窗口模块（需要真实 Tk）。
 
 ### 写测试时的三个注意点

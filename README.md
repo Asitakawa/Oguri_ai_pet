@@ -64,6 +64,9 @@
 >
 > **数据目录的位置**：优先用 EXE / 仓库同级的 `data/`（便携模式）；如果那个位置不可写（例如装在 `Program Files`），会自动回退到 `%APPDATA%\OguriPet`。实际路径在管理面板「设置 → 进程控制」里可以看到，也可以用 `OGURI_DATA_DIR` 环境变量强制指定。
 
+如果本地 JSON 数据因意外中断而损坏，程序会把原文件保留为同目录下的
+`.corrupt.<时间戳>` 备份，并用默认值启动，便于后续恢复。
+
 同一路径下重复启动会弹提示，不会开出第二个实例。
 
 ### 方式二：从源码运行
@@ -460,6 +463,7 @@ web/                        管理面板前端（Vite + TypeScript + 原生 CSS 
 
 utils/
 ├── logger.py               统一日志（控制台 + data/logs 轮转）
+├── json_store.py           JSON 数据仓储（校验、损坏备份、原子写入）
 ├── persistence.py          原子 JSON / 文本写入
 └── tk_ext.py               Canvas 圆角矩形扩展
 

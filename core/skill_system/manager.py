@@ -14,8 +14,8 @@ import zipfile
 
 from core.paths import get_data_path, get_resource_path
 from core.skill_system.loader import load_scripts, parse_frontmatter, parse_parameters
+from utils.json_store import JsonStore
 from utils.logger import get_logger
-from utils.persistence import atomic_write_json
 
 log = get_logger("skill_manager")
 
@@ -33,22 +33,23 @@ class SkillManager:
     def __init__(self, pet) -> None:
         self.pet = pet
         self._lock = threading.Lock()
+        self._config_store = JsonStore(CONFIG_PATH, dict, name="skills_config.json")
         self._skills = {}
         self._config = self._load_config()
         self._load_all()
 
     def _load_config(self):
-        if os.path.exists(CONFIG_PATH):
-            try:
-                with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            except Exception:
-                pass
-        return {}
+        return self._config_store.load(self._decode_config)
+
+    @staticmethod
+    def _decode_config(raw):
+        if not isinstance(raw, dict):
+            raise ValueError("skill config must be an object")
+        return {str(name): bool(enabled) for name, enabled in raw.items()}
 
     def _save_config(self):
         try:
-            atomic_write_json(CONFIG_PATH, self._config)
+            self._config_store.save(self._config)
         except IOError as e:
             log.warning("技能配置保存失败: %s", e)
 

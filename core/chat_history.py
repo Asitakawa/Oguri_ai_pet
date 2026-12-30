@@ -1,15 +1,13 @@
 """聊天记忆管理 — 线程安全 + 防抖批量写盘"""
 from __future__ import annotations
 
-import json
-import os
 import threading
 import time
 import uuid
 from typing import Dict, List, Optional
 
+from utils.json_store import JsonStore
 from utils.logger import get_logger
-from utils.persistence import atomic_write_json
 
 log = get_logger("chat_history")
 
@@ -22,6 +20,7 @@ class ChatHistoryManager:
         self.file_path = file_path
         self.max_length = max_length
         self._companion = companion
+        self._store = JsonStore(file_path, list, name="chat_history.json")
         self._lock = threading.Lock()
         self.history: List[dict] = []
         self.stats: Dict[str, Optional[str]] = {"total_messages": 0, "last_updated": None}
@@ -33,29 +32,32 @@ class ChatHistoryManager:
 
     def load(self) -> None:
         try:
-            if os.path.exists(self.file_path):
-                with open(self.file_path, "r", encoding="utf-8") as f:
-                    raw = json.load(f)
-                    if isinstance(raw, list):
-                        with self._lock:
-                            self.history = []
-                            for message in raw:
-                                if (not isinstance(message, dict)
-                                        or not all(k in message for k in ("role", "content", "timestamp"))):
-                                    continue
-                                # Keep old history files compatible while
-                                # giving new rows a stable identity for memory
-                                # extraction across rolling-window crops.
-                                message.setdefault("id", uuid.uuid4().hex)
-                                self.history.append(message)
-                            self.history = self.history[-self.max_length:]
-                            self.stats["total_messages"] = len(self.history)
-                            self.stats["last_updated"] = (
-                                self.history[-1]["timestamp"] if self.history else None
-                            )
+            raw = self._store.load(self._decode)
+            with self._lock:
+                self.history = raw[-self.max_length:]
+                self.stats["total_messages"] = len(self.history)
+                self.stats["last_updated"] = (
+                    self.history[-1]["timestamp"] if self.history else None
+                )
         except Exception:
             with self._lock:
                 self.history = []
+
+    @staticmethod
+    def _decode(raw) -> List[dict]:
+        if not isinstance(raw, list):
+            raise ValueError("chat history must be a list")
+        messages = []
+        for message in raw:
+            if (not isinstance(message, dict)
+                    or not all(k in message for k in ("role", "content", "timestamp"))):
+                continue
+            # Keep old history files compatible while giving new rows a stable
+            # identity for memory extraction across rolling-window crops.
+            message = dict(message)
+            message.setdefault("id", uuid.uuid4().hex)
+            messages.append(message)
+        return messages
 
     def save(self, sync: bool = False) -> None:
         """保存快照；sync=True 立即写盘，否则防抖合并（默认 5s）。"""
@@ -96,7 +98,7 @@ class ChatHistoryManager:
         if snap is None:
             return
         try:
-            atomic_write_json(self.file_path, snap)
+            self._store.save(snap)
         except OSError as e:
             log.warning("保存聊天历史失败: %s", e)
 
@@ -138,8 +140,7 @@ class ChatHistoryManager:
         if timer:
             timer.cancel()
         try:
-            if os.path.exists(self.file_path):
-                os.remove(self.file_path)
+            self._store.remove()
         except OSError as e:
             log.warning("清除历史文件失败: %s", e)
             self.save(sync=True)

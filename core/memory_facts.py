@@ -12,15 +12,14 @@
 """
 from __future__ import annotations
 
-import json
 import threading
 import time
 import uuid
 from typing import List, Optional
 
 from core.paths import get_data_path
+from utils.json_store import JsonStore
 from utils.logger import get_logger
-from utils.persistence import atomic_write_json
 
 log = get_logger("memory_facts")
 
@@ -35,6 +34,8 @@ class MemoryFacts:
 
     def __init__(self, path: Optional[str] = None, companion=None) -> None:
         self._path = path or get_data_path(FILE_NAME)
+        self._store = JsonStore(self._path, lambda: {"enabled": DEFAULT_ENABLED, "facts": []},
+                                name=FILE_NAME)
         self._lock = threading.Lock()
         self._companion = companion
         self._facts: List[dict] = []
@@ -44,25 +45,30 @@ class MemoryFacts:
     # ── 持久化 ────────────────────────────
     def _load(self) -> None:
         try:
-            with open(self._path, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-        except FileNotFoundError:
-            return
+            raw = self._store.load(self._decode)
         except Exception as e:
             log.warning("长期记忆读取失败: %s", e)
             return
+        self._enabled = raw["enabled"]
+        self._facts = raw["facts"]
+
+    @staticmethod
+    def _decode(raw):
         if not isinstance(raw, dict):
-            return
-        self._enabled = bool(raw.get("enabled", DEFAULT_ENABLED))
-        items = raw.get("facts")
-        if isinstance(items, list):
-            self._facts = [f for f in items if isinstance(f, dict) and f.get("text")]
+            raise ValueError("facts must be an object")
+        items = raw.get("facts", [])
+        if not isinstance(items, list):
+            raise ValueError("facts must be a list")
+        return {
+            "enabled": bool(raw.get("enabled", DEFAULT_ENABLED)),
+            "facts": [f for f in items if isinstance(f, dict) and f.get("text")],
+        }
 
     def save(self) -> None:
         with self._lock:
             snap = {"enabled": self._enabled, "facts": list(self._facts)}
         try:
-            atomic_write_json(self._path, snap)
+            self._store.save(snap)
         except OSError as e:
             log.warning("长期记忆保存失败: %s", e)
 

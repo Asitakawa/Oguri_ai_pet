@@ -5,15 +5,14 @@
 """
 from __future__ import annotations
 
-import json
 import threading
 import time
 from typing import Callable
 
 from core import config as cfg
 from core.paths import get_data_path
+from utils.json_store import JsonStore
 from utils.logger import get_logger
-from utils.persistence import atomic_write_json
 
 log = get_logger("pet_state")
 
@@ -28,6 +27,11 @@ class PetStatus:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._path = path or get_data_path(FILE_NAME)
+        self._store = JsonStore(
+            self._path,
+            lambda: {"hunger": cfg.HUNGER_MAX, "energy": cfg.ENERGY_MAX, "saved_at": 0.0},
+            name=FILE_NAME,
+        )
         self._running = True
         self._companion = companion
         self._on_hunger_low: Callable[[], None] = lambda: None
@@ -48,23 +52,27 @@ class PetStatus:
     # ── 持久化 ────────────────────────────
     def _load(self) -> None:
         try:
-            with open(self._path, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-        except FileNotFoundError:
-            return
+            raw = self._store.load(self._decode)
         except Exception as e:
             log.warning("宠物状态读取失败，按满值启动: %s", e)
             return
-        if not isinstance(raw, dict):
-            return
-        try:
-            self.hunger = max(0.0, min(float(cfg.HUNGER_MAX), float(raw["hunger"])))
-            self.energy = max(0.0, min(float(cfg.ENERGY_MAX), float(raw["energy"])))
-        except (KeyError, TypeError, ValueError):
-            return
-        saved_at = float(raw.get("saved_at") or 0.0)
+        self.hunger = raw["hunger"]
+        self.energy = raw["energy"]
+        saved_at = raw["saved_at"]
         if saved_at > 0:
             self._apply_offline_decay(saved_at)
+
+    @staticmethod
+    def _decode(raw):
+        if not isinstance(raw, dict):
+            raise ValueError("pet state must be an object")
+        try:
+            hunger = max(0.0, min(float(cfg.HUNGER_MAX), float(raw["hunger"])))
+            energy = max(0.0, min(float(cfg.ENERGY_MAX), float(raw["energy"])))
+            saved_at = float(raw.get("saved_at") or 0.0)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("invalid pet state") from exc
+        return {"hunger": hunger, "energy": energy, "saved_at": saved_at}
 
     def _apply_offline_decay(self, saved_at: float) -> None:
         """按离线时长补算衰减/恢复（上限 MAX_OFFLINE_MINUTES）。"""
@@ -82,7 +90,7 @@ class PetStatus:
                 "saved_at": time.time(),
             }
         try:
-            atomic_write_json(self._path, snap)
+            self._store.save(snap)
         except OSError as e:
             log.warning("宠物状态保存失败: %s", e)
 

@@ -1,14 +1,13 @@
 """安排表系统"""
 from __future__ import annotations
 
-import json
 import threading
 import uuid
 from datetime import datetime, timedelta
 
 from core.paths import get_data_path
+from utils.json_store import JsonStore
 from utils.logger import get_logger
-from utils.persistence import atomic_write_json
 
 log = get_logger("reminder")
 
@@ -66,6 +65,7 @@ class ScheduleManager:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._items = []
+        self._store = JsonStore(DATA_FILE, list, name="reminders.json")
         self._running = True
         self._load()
         self._thread = threading.Thread(target=self._scheduler, daemon=True)
@@ -73,19 +73,24 @@ class ScheduleManager:
 
     def _load(self):
         try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-                with self._lock:
-                    self._items = [ScheduleItem(**d) for d in raw if isinstance(d, dict)]
+            raw = self._store.load(self._decode)
+            with self._lock:
+                self._items = [ScheduleItem(**d) for d in raw]
         except Exception:
             with self._lock:
                 self._items = []
+
+    @staticmethod
+    def _decode(raw):
+        if not isinstance(raw, list):
+            raise ValueError("reminders must be a list")
+        return [item for item in raw if isinstance(item, dict)]
 
     def _save(self):
         with self._lock:
             snap = [it.to_dict() for it in self._items]
         try:
-            atomic_write_json(DATA_FILE, snap)
+            self._store.save(snap)
         except IOError as e:
             log.warning("安排表保存失败: %s", e)
 

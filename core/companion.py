@@ -5,13 +5,12 @@
 """
 from __future__ import annotations
 
-import json
 import threading
 import time
 
 from core.paths import get_data_path
+from utils.json_store import JsonStore
 from utils.logger import get_logger
-from utils.persistence import atomic_write_json
 
 log = get_logger("companion")
 
@@ -37,6 +36,7 @@ class CompanionStats:
 
     def __init__(self, path: str | None = None) -> None:
         self._path = path or get_data_path(FILE_NAME)
+        self._store = JsonStore(self._path, lambda: dict(_DEFAULTS), name=FILE_NAME)
         self._lock = threading.Lock()
         self._data = dict(_DEFAULTS)
         self._session_start = time.time()
@@ -45,21 +45,28 @@ class CompanionStats:
     # ── 读写 ──────────────────────────────
     def _load(self) -> None:
         try:
-            with open(self._path, "r", encoding="utf-8") as f:
-                raw = json.load(f)
-            if isinstance(raw, dict):
-                for k, default in _DEFAULTS.items():
-                    v = raw.get(k, default)
-                    # 类型不对就用默认值，避免手改文件后处处崩
-                    self._data[k] = type(default)(v) if isinstance(v, (int, float)) else default
-        except FileNotFoundError:
-            pass
+            raw = self._store.load(self._decode)
+            self._data.update(raw)
         except Exception as e:
             log.warning("陪伴统计读取失败，使用默认值: %s", e)
 
+    @staticmethod
+    def _decode(raw):
+        if not isinstance(raw, dict):
+            raise ValueError("companion stats must be an object")
+        result = {}
+        for key, default in _DEFAULTS.items():
+            value = raw.get(key, default)
+            # 类型不对就用默认值，避免手改文件后处处崩
+            try:
+                result[key] = type(default)(value) if isinstance(value, (int, float)) else default
+            except (TypeError, ValueError):
+                result[key] = default
+        return result
+
     def _save_locked(self) -> None:
         try:
-            atomic_write_json(self._path, self._data)
+            self._store.save(self._data)
         except OSError as e:
             log.warning("陪伴统计保存失败: %s", e)
 

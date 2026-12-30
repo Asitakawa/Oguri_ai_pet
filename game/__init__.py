@@ -1,7 +1,7 @@
 """小游戏管理器 — 每个游戏独立，仅在游玩时生效"""
 from __future__ import annotations
 
-import json
+import threading
 from typing import Dict, List, Tuple
 
 from core.paths import get_data_path
@@ -11,6 +11,7 @@ from game.eating_rush.game import EatingRushGame
 from game.fishing.game import FishingGame
 from game.fly_high.game import FlyHighGame
 from game.onigiri_catch.game import OnigiriCatchGame
+from utils.json_store import JsonStore
 from utils.logger import get_logger
 
 log = get_logger("game")
@@ -30,6 +31,8 @@ class GameManager:
     def __init__(self, pet) -> None:
         self.pet = pet
         self._config_path = get_data_path("games.json")
+        self._config_store = JsonStore(self._config_path, dict, name="games.json")
+        self._lock = threading.Lock()
         self._config: Dict[str, bool] = {}
         self._active = None
         self._companion = getattr(pet, "companion", None)
@@ -37,23 +40,31 @@ class GameManager:
 
     def _load(self) -> None:
         try:
-            with open(self._config_path, "r", encoding="utf-8") as f:
-                self._config = json.load(f)
+            self._config = self._config_store.load(self._decode_config)
         except Exception:
             self._config = {}
 
+    @staticmethod
+    def _decode_config(raw):
+        if not isinstance(raw, dict):
+            raise ValueError("game config must be an object")
+        return {str(key): bool(value) for key, value in raw.items()}
+
     def _save(self) -> None:
         try:
-            with open(self._config_path, "w", encoding="utf-8") as f:
-                json.dump(self._config, f, ensure_ascii=False, indent=2)
+            with self._lock:
+                snapshot = dict(self._config)
+            self._config_store.save(snapshot)
         except Exception as e:
             log.warning("游戏配置保存失败: %s", e)
 
     def is_enabled(self, key: str) -> bool:
-        return self._config.get(key, True)
+        with self._lock:
+            return self._config.get(key, True)
 
     def set_enabled(self, key: str, enabled: bool) -> None:
-        self._config[key] = enabled
+        with self._lock:
+            self._config[key] = bool(enabled)
         self._save()
 
     def list_enabled(self) -> List[Tuple[str, str]]:

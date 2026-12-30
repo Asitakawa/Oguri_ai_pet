@@ -248,20 +248,22 @@ TIRED_TALK_TEXTS = [
 ]
 
 # ── 持久化设置 ──────────────────────────────
-import json  # noqa: E402
-
 from core.paths import get_data_path  # noqa: E402
+from utils.json_store import JsonStore  # noqa: E402
 from utils.logger import get_logger  # noqa: E402
-from utils.persistence import atomic_write_json  # noqa: E402
 
 log = get_logger("config")
 
 _SETTINGS_FILE = get_data_path("settings.json")
 
 
+def _settings_store():
+    return JsonStore(_SETTINGS_FILE, dict, name="settings.json")
+
+
 def _save():
     try:
-        atomic_write_json(_SETTINGS_FILE, {
+        _settings_store().save({
                 "font_family": FONT_FAMILY,
                 "font_size": FONT_SIZE,
                 "memory_context_size": MEMORY_CONTEXT_SIZE,
@@ -278,22 +280,27 @@ def _save():
 
 def _load():
     try:
-        with open(_SETTINGS_FILE, "r", encoding="utf-8") as f:
-            d = json.load(f)
-            for k, v in [("font_family", "FONT_FAMILY"), ("font_size", "FONT_SIZE"),
-                         ("memory_context_size", "MEMORY_CONTEXT_SIZE"),
-                         ("min_auto_reply", "MIN_AUTO_REPLY"),
-                         ("max_auto_reply", "MAX_AUTO_REPLY"),
-                         ("auto_talk_duration", "AUTO_TALK_DURATION"),
-                         ("preset_min_interval", "PRESET_MIN_INTERVAL"),
-                         ("preset_max_interval", "PRESET_MAX_INTERVAL"),
-                         ("scale", "PET_SCALE")]:
-                if k in d:
-                    globals()[v] = d[k]
+        d = _settings_store().load(_decode_settings)
+        for k, v in [("font_family", "FONT_FAMILY"), ("font_size", "FONT_SIZE"),
+                     ("memory_context_size", "MEMORY_CONTEXT_SIZE"),
+                     ("min_auto_reply", "MIN_AUTO_REPLY"),
+                     ("max_auto_reply", "MAX_AUTO_REPLY"),
+                     ("auto_talk_duration", "AUTO_TALK_DURATION"),
+                     ("preset_min_interval", "PRESET_MIN_INTERVAL"),
+                     ("preset_max_interval", "PRESET_MAX_INTERVAL"),
+                     ("scale", "PET_SCALE")]:
+            if k in d:
+                globals()[v] = d[k]
     except Exception:
         pass
     # 缩放值需要挡在合法区间内，避免手改 settings.json 后桌宠尺寸异常
     globals()["PET_SCALE"] = max(MIN_SCALE, min(MAX_SCALE, float(globals()["PET_SCALE"])))
+
+
+def _decode_settings(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("settings must be an object")
+    return raw
 
 
 _load()
