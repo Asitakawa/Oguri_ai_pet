@@ -107,7 +107,7 @@ export const Settings: View = {
         <header class="card-head"><h3>长期记忆</h3></header>
         <p class="mem-hint">
           小栗帽会把聊过的内容提炼成关于你的简短事实，跨会话记住。全部存在本机
-          <code>facts.json</code>，只在对话时连同上下文发给你自己配置的模型厂商。
+          <code>facts.db</code>，只在对话时连同上下文发给你自己配置的模型厂商。
         </p>
         <div class="memory-head">
           <label class="switch" title="开启/关闭长期记忆">
