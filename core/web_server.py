@@ -526,10 +526,33 @@ class ManagementServer:
                 self._handle_log_sse(handler, offset)
                 return
             if path == "/api/history":
-                q = parse_qs(parsed.query).get("q", [""])[0].strip()
-                msgs = (self.pet.chat_history.search(q)
-                        if q else self.pet.chat_history.get_context(1000))
-                self._send_json(handler, 200, {"messages": msgs[-1000:]})
+                query = parse_qs(parsed.query)
+                q = query.get("q", [""])[0].strip()
+                try:
+                    page = max(1, int(query.get("page", ["1"])[0] or 1))
+                except (TypeError, ValueError):
+                    page = 1
+                try:
+                    page_size = max(20, min(200, int(query.get("pageSize", ["100"])[0] or 100)))
+                except (TypeError, ValueError):
+                    page_size = 100
+                history = self.pet.chat_history
+                if q:
+                    msgs = history.search(q)
+                else:
+                    getter = getattr(history, "get_all", None)
+                    msgs = getter() if getter is not None else list(getattr(history, "history", []))
+                total = len(msgs)
+                end = total - (page - 1) * page_size
+                start = max(0, end - page_size)
+                page_messages = msgs[start:end] if end > 0 else []
+                self._send_json(handler, 200, {
+                    "messages": page_messages,
+                    "page": page,
+                    "pageSize": page_size,
+                    "total": total,
+                    "hasMore": start > 0,
+                })
                 return
             if path == "/api/history/export":
                 ts = time.strftime("%Y%m%d_%H%M%S")

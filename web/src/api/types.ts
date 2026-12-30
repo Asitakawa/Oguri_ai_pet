@@ -36,6 +36,14 @@ export interface ChatMessage {
   timestamp: string;
 }
 
+export interface HistoryPage {
+  messages: ChatMessage[];
+  page: number;
+  pageSize: number;
+  total: number;
+  hasMore: boolean;
+}
+
 export interface ProviderInfo {
   key: string;
   name: string;

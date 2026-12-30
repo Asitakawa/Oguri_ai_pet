@@ -1,4 +1,4 @@
-import type { ChatMessage, GameInfo, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
+import type { GameInfo, HistoryPage, LogPayload, MemoryPayload, SkillDetail, SkillInfo, SettingsPayload } from "./types";
 
 const TOKEN_KEY = "mgmt_token";
 
@@ -86,8 +86,10 @@ export const api = {
   feed() {
     return request<import("./types").StatusPayload>("/api/pet/feed", { method: "POST" });
   },
-  getHistory(q = ""): Promise<{ messages: ChatMessage[] }> {
-    return request(`/api/history${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+  getHistory(q = "", page = 1, pageSize = 100): Promise<HistoryPage> {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+    if (q) params.set("q", q);
+    return request(`/api/history?${params.toString()}`);
   },
   sendChat(text: string): Promise<{ reply: string }> {
     return request("/api/chat", { method: "POST", body: JSON.stringify({ text }) });

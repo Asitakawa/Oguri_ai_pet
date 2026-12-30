@@ -128,6 +128,11 @@ class ChatHistoryManager:
         with self._lock:
             return list(self.history[-size:])
 
+    def get_all(self) -> List[dict]:
+        """Return a consistent snapshot for management/export consumers."""
+        with self._lock:
+            return list(self.history)
+
     def clear(self) -> None:
         with self._lock:
             self.history = []

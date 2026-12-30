@@ -200,6 +200,7 @@ Vite 仍可运行，但 API 请求不会代理到桌宠服务。
 27 个端点（25 REST + 2 SSE），全部定义在 `web/src/api/client.ts`。后端实现在 `core/web_server.py`。
 
 - 加端点时两边都要改，并在 `tools/test_web_api.py` / `test_phase4_api.py` 里补一条验证
+- `/api/history` 支持 `page` 与 `pageSize` 参数，按最新记录倒序分页，响应包含 `total` 和 `hasMore`
 - `src/api/types.ts` 的类型是**手写声明**，`request<T>()` 用 `as T` 断言，**没有运行时校验**——后端改字段名不会报错，只会在页面上渲染出 `undefined`
 - 所有插入 DOM 的动态字符串都要过 `escapeHtml()`（`src/utils.ts`）
 - 错误统一用 `client.ts` 的 `describeError(e)` 转成文案，它会区分「token 失效（401）」和「桌宠没开」，不要自己写 `catch { "未连接桌宠" }`
@@ -293,7 +294,7 @@ git ls-files --eol core/skill_system/manager.py
 
 按影响排序，都是有据可查的：
 
-1. **前端剩余问题**：`Settings.ts` 在 `await` 之后用 `getElementById` 查元素，若期间路由切走会走「DOM 已不属于本视图」分支直接返回（已不再崩溃，但用户看不到任何提示）；聊天记录无分页（后端截断为末 1000 条）；必填技能参数不校验；无障碍只做到焦点环与 `prefers-reduced-motion`。
+1. **前端剩余问题**：`Settings.ts` 在 `await` 之后用 `getElementById` 查元素，若期间路由切走会走「DOM 已不属于本视图」分支直接返回（已不再崩溃，但用户看不到任何提示）；无障碍只做到焦点环与 `prefers-reduced-motion`。
 2. **技能 worker 不是完整沙箱**：独立进程限制了主进程崩溃传播和单次执行时长，但仍继承当前用户权限，后续可考虑 Windows Job Object、低权限 token 或系统容器。
 3. **日志读取上限**：`_read_log_tail` 已限制单次读取 2MB，超长无换行日志会截断，面板不会显示完整单行内容。
 4. **只识别主显示器**：`winfo_screenwidth` 只反映主屏，副屏区域无法进入。分辨率变化有 15 秒轮询兜底，但不会主动迁到副屏。

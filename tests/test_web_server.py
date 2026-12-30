@@ -377,6 +377,25 @@ def test_history_returns_messages(client):
     code, data = client.json("GET", "/api/history")
     assert code == 200
     assert len(data["messages"]) == 2
+    assert data["page"] == 1
+    assert data["total"] == 2
+    assert data["hasMore"] is False
+
+
+def test_history_supports_older_pages(client, server):
+    server.pet.chat_history.history = [
+        {"role": "user", "content": str(i), "timestamp": str(i)}
+        for i in range(55)
+    ]
+    _, first = client.json("GET", "/api/history?page=1&pageSize=20")
+    _, second = client.json("GET", "/api/history?page=2&pageSize=20")
+    _, last = client.json("GET", "/api/history?page=3&pageSize=20")
+    assert [m["content"] for m in first["messages"]] == [str(i) for i in range(35, 55)]
+    assert [m["content"] for m in second["messages"]] == [str(i) for i in range(15, 35)]
+    assert [m["content"] for m in last["messages"]] == [str(i) for i in range(15)]
+    assert first["hasMore"] is True
+    assert second["hasMore"] is True
+    assert last["hasMore"] is False
 
 
 def test_history_search_filters(client):

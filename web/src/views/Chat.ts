@@ -59,25 +59,43 @@ export const Chat: View = {
     // 搜索防抖 + 竞态保护：先发的请求可能后返回，用序号丢弃过期结果
     let searchTimer: number | undefined;
     let loadSeq = 0;
+    let currentQuery = "";
+    let currentPage = 1;
+    let currentMessages: ChatMessage[] = [];
+    let currentHasMore = false;
     deactivateChat = () => {
       active = false;
       loadSeq += 1;
       if (searchTimer !== undefined) window.clearTimeout(searchTimer);
     };
 
-    const load = async (q = "") => {
+    const render = () => {
+      const el = listEl();
+      if (!el) return;
+      const older = currentHasMore
+        ? '<button class="btn btn-sm chat-load-more" data-action="older">加载更早记录</button>'
+        : "";
+      el.innerHTML = older + (currentMessages.length
+        ? currentMessages.map(msgHTML).join("")
+        : '<div class="chat-empty">还没有聊天记录，去和小栗帽说句话吧</div>');
+      scrollBottom();
+    };
+
+    const load = async (q = "", page = 1, append = false) => {
       const seq = ++loadSeq;
       try {
-        const { messages } = await api.getHistory(q);
+        const result = await api.getHistory(q, page);
         if (!active) return;
         if (seq !== loadSeq) return; // 已有更新的请求在飞，丢弃这次结果
-        const el = listEl();
-        if (el) {
-          el.innerHTML = messages.length
-            ? messages.map(msgHTML).join("")
-            : '<div class="chat-empty">还没有聊天记录，去和小栗帽说句话吧</div>';
+        currentQuery = q;
+        currentPage = result.page;
+        currentHasMore = result.hasMore;
+        currentMessages = append ? [...result.messages, ...currentMessages] : result.messages;
+        render();
+        if (append) {
+          const el = listEl();
+          if (el) el.scrollTop = 1;
         }
-        scrollBottom();
       } catch (e) {
         if (!active || seq !== loadSeq) return;
         const el = listEl();
@@ -119,6 +137,10 @@ export const Chat: View = {
       }
     };
 
+    listEl()?.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-action='older']");
+      if (btn && currentHasMore) void load(currentQuery, currentPage + 1, true);
+    });
     ctx.root.querySelector("[data-action='send']")?.addEventListener("click", () => void send());
     inputEl()?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") void send();
