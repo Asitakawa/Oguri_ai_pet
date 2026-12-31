@@ -39,6 +39,24 @@ class _ControlServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
 
+class _HostApi:
+    """Small pywebview bridge used to report page failures to Python."""
+
+    def __init__(self) -> None:
+        self.window = None
+
+    def report(self, status: str, message: str = "") -> None:
+        status = str(status).lower()
+        message = str(message)
+        if status == "error":
+            print(f"ERROR page: {message}", flush=True)
+            if self.window is not None:
+                try:
+                    self.window.destroy()
+                except Exception:
+                    pass
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", required=True)
@@ -84,6 +102,7 @@ def main() -> int:
         "/index.html?model=/__model__/" + model_file.name + "&vendor=/__vendor__"
     )
 
+    host_api = _HostApi()
     window = webview.create_window(
         "Oguri Live2D",
         asset_url,
@@ -99,7 +118,9 @@ def main() -> int:
         transparent=True,
         background_color="#000000",
         zoomable=False,
+        js_api=host_api,
     )
+    host_api.window = window
     loaded = threading.Event()
     window.events.loaded += lambda: loaded.set()
 

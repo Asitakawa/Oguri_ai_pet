@@ -13,6 +13,9 @@
   const setStatus = (message, error = false) => {
     status.textContent = message;
     status.style.background = error ? '#9b3f3fcc' : '#171a20cc';
+    if (error && window.pywebview?.api?.report) {
+      window.pywebview.api.report('error', message).catch(() => {});
+    }
   };
 
   const command = (payload) => {
