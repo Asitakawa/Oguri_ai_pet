@@ -75,6 +75,8 @@ class AnimationMixin:
             self._move()
 
     def _move(self):
+        if getattr(self, "_live2d_mode", False):
+            self.live2d.set_position(int(self.x), int(self.y))
         self.root.geometry(f"+{int(self.x)}+{int(self.y)}")
         self.bubble.update_position()
         if hasattr(self, 'status_bar') and self.status_bar and self.status_bar.visible:

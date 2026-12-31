@@ -18,6 +18,7 @@ MIN_SCALE = 0.5
 MAX_SCALE = 2.0
 DEFAULT_SCALE = 1.0
 PET_SCALE = DEFAULT_SCALE  # 运行期由 settings.json 覆盖
+RENDERER = "tk"  # tk 或 live2d，Live2D 资源缺失时自动回退
 
 DEFAULT_MIN_AUTO_REPLY = 60
 DEFAULT_MAX_AUTO_REPLY = 300
@@ -276,6 +277,7 @@ def _save():
                 "preset_min_interval": PRESET_MIN_INTERVAL,
                 "preset_max_interval": PRESET_MAX_INTERVAL,
                 "scale": PET_SCALE,
+                "renderer": RENDERER,
             })
     except IOError as e:
         log.warning("设置保存失败: %s", e)
@@ -294,6 +296,8 @@ def _load():
                      ("scale", "PET_SCALE")]:
             if k in d:
                 globals()[v] = d[k]
+        if str(d.get("renderer", RENDERER)).lower() in {"tk", "live2d"}:
+            globals()["RENDERER"] = str(d["renderer"]).lower()
     except Exception:
         pass
     # 缩放值需要挡在合法区间内，避免手改 settings.json 后桌宠尺寸异常

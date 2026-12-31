@@ -133,6 +133,14 @@ export const api = {
   getSettings(): Promise<SettingsPayload> {
     return request("/api/settings");
   },
+  getRenderer() {
+    return request<SettingsPayload["renderer"]>("/api/settings/renderer");
+  },
+  setRenderer(mode: "tk" | "live2d") {
+    return request<{ ok: boolean; mode: string }>("/api/settings/renderer", {
+      method: "POST", body: JSON.stringify({ mode }),
+    });
+  },
   saveApi(p: { provider: string; model: string; apiKey: string }): Promise<{ ok: boolean }> {
     return request("/api/settings/api", { method: "POST", body: JSON.stringify(p) });
   },

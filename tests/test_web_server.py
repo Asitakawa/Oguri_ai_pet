@@ -543,6 +543,13 @@ def test_settings_payload_structure(client):
     assert data["api"]["providers"], "应下发厂商列表"
     for p in data["api"]["providers"]:
         assert {"key", "name", "models"} <= set(p)
+    assert {"mode", "available", "health"} <= set(data["renderer"])
+
+
+def test_renderer_endpoint_validates_mode(client):
+    code, data = client.json("POST", "/api/settings/renderer", {"mode": "webgl"})
+    assert code == 400
+    assert "tk" in data["error"] and "live2d" in data["error"]
 
 
 def test_settings_memory_rounds_bounds_are_downloaded(client):

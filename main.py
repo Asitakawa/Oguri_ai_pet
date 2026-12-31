@@ -43,6 +43,16 @@ def _run_skill_worker_if_requested() -> bool:
     sys.exit(run(sys.argv[index + 1], payload if isinstance(payload, dict) else {}))
 
 
+def _run_live2d_host_if_requested() -> bool:
+    """Frozen builds reuse the EXE as the WebView2 child process."""
+    if "--live2d-host" not in sys.argv:
+        return False
+    from ui.live2d_host import main as live2d_host_main
+
+    sys.argv.remove("--live2d-host")
+    raise SystemExit(live2d_host_main())
+
+
 def _write_lock_file() -> bool:
     """写入 PID 锁文件，作为端口锁的补充。"""
     try:
@@ -91,6 +101,8 @@ def _notify_already_running() -> None:
 
 
 def main() -> None:
+    if "--live2d" in sys.argv:
+        os.environ["OGURI_RENDERER"] = "live2d"
     restart = "--restart" in sys.argv
     if not _check_instance(wait_seconds=_RESTART_WAIT_SECONDS if restart else 0.0):
         _notify_already_running()
@@ -120,5 +132,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    _run_live2d_host_if_requested()
     _run_skill_worker_if_requested()
     main()

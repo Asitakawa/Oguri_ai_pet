@@ -32,6 +32,7 @@ from core.ai_providers import (
     validate_selection,
 )
 from core.paths import get_log_dir, get_resource_path
+from ui.live2d_renderer import Live2DRenderer
 from utils.logger import get_logger
 
 log = get_logger("web_server")
@@ -266,6 +267,7 @@ class ManagementServer:
                 "minScale": float(getattr(p, "min_scale", cfg.MIN_SCALE)),
                 "maxScale": float(getattr(p, "max_scale", cfg.MAX_SCALE)),
             },
+            "renderer": self._renderer_payload(),
             "systemExtra": {
                 "autostart": _autostart_enabled(),
                 "autostartSupported": os.name == "nt",
@@ -273,6 +275,20 @@ class ManagementServer:
                 "storage": self._storage_payload(),
             },
         }
+
+    def _renderer_payload(self) -> Dict[str, Any]:
+        """Expose renderer mode and asset diagnostics to the management UI."""
+        p = self.pet
+        renderer = getattr(p, "live2d", None)
+        if renderer is None:
+            renderer = Live2DRenderer()
+        try:
+            health = renderer.health()
+        except Exception as exc:
+            health = {"healthy": False, "missing": [str(exc)], "running": False,
+                      "lastError": str(exc)}
+        mode = "live2d" if bool(getattr(p, "_live2d_mode", False)) else "tk"
+        return {"mode": mode, "available": bool(health.get("healthy")), "health": health}
 
     def _storage_payload(self) -> Dict[str, dict]:
         """Expose file metadata only, never local data contents."""
@@ -651,6 +667,9 @@ class ManagementServer:
             if path == "/api/settings":
                 self._send_json(handler, 200, self._settings_payload())
                 return
+            if path == "/api/settings/renderer":
+                self._send_json(handler, 200, self._renderer_payload())
+                return
             if path == "/api/games":
                 self._send_json(handler, 200, self._games_payload())
                 return
@@ -774,6 +793,54 @@ class ManagementServer:
                 self._send_json(handler, 400, {"error": str(e)})
                 return
             self._send_json(handler, 200, {"ok": True})
+            return
+
+        if path == "/api/settings/renderer":
+            mode = str(data.get("mode") or "").strip().lower()
+            if mode not in {"tk", "live2d"}:
+                self._send_json(handler, 400, {"error": "渲染器只能是 tk 或 live2d"})
+                return
+            root = getattr(p, "root", None)
+            switch = getattr(p, "set_renderer", None)
+            if switch is None:
+                self._send_json(handler, 503, {"error": "当前桌宠不支持运行时切换渲染器"})
+                return
+            try:
+                # Tk 窗口对象只能在 Tk 线程操作。真实 root.after 异步执行，
+                # 等待一个短确认，让资源缺失能直接反馈给管理页。
+                if root is not None and hasattr(root, "after"):
+                    done = threading.Event()
+                    result: Dict[str, Any] = {}
+
+                    def apply_renderer() -> None:
+                        try:
+                            result["ok"] = bool(switch(mode))
+                        except Exception as exc:
+                            result["error"] = str(exc)
+                        finally:
+                            done.set()
+
+                    root.after(0, apply_renderer)
+                    done.wait(timeout=8.0)
+                    if not done.is_set():
+                        self._send_json(handler, 202, {"ok": True, "mode": mode,
+                                                       "pending": True})
+                        return
+                    if not result.get("ok"):
+                        self._send_json(handler, 503, {
+                            "error": result.get("error") or getattr(
+                                getattr(p, "live2d", None), "last_error", "切换失败"
+                            )
+                        })
+                        return
+                else:
+                    if not switch(mode):
+                        self._send_json(handler, 503, {"error": "渲染器切换失败"})
+                        return
+            except Exception as exc:
+                self._send_json(handler, 500, {"error": str(exc)})
+                return
+            self._send_json(handler, 200, {"ok": True, "mode": mode})
             return
 
         if path == "/api/pet/size":

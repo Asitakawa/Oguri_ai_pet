@@ -81,12 +81,31 @@ export interface SettingsPayload {
     minScale: number;
     maxScale: number;
   };
+  renderer: RendererPayload;
   systemExtra: {
     autostart: boolean;
     autostartSupported: boolean;
     dataDir: string;
     storage: Record<string, { filename: string; exists: boolean; bytes: number; legacyImported?: boolean }>;
   };
+}
+
+export interface RendererHealth {
+  modelDir?: string;
+  modelFile?: string;
+  modelFound?: boolean;
+  vendorDir?: string;
+  vendorFound?: boolean;
+  missing: string[];
+  healthy: boolean;
+  running: boolean;
+  lastError?: string;
+}
+
+export interface RendererPayload {
+  mode: "tk" | "live2d" | string;
+  available: boolean;
+  health: RendererHealth;
 }
 
 export interface GameInfo {

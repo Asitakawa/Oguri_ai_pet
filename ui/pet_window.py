@@ -30,6 +30,7 @@ from game import GameManager
 from ui.animations import AnimationMixin
 from ui.bubble import ChatBubble
 from ui.input_bar import InputBar
+from ui.live2d_renderer import Live2DRenderer
 from ui.pet_sprite import PetSprite
 from ui.status_bar import StatusBar
 from utils.logger import get_logger
@@ -154,6 +155,8 @@ class KurumiPet(AnimationMixin):
         self._click_timer = None
         self._shown_click = False
         self._api_talking = False
+        self.live2d = Live2DRenderer()
+        self._live2d_mode = False
         # 漫步状态。必须在 _init_attrs 里就绪：show_talk 会在 _start_wander_loop
         # 之前被调用（启动问候），而它会调 _pause_wander
         self._wander_after_id = None
@@ -191,6 +194,60 @@ class KurumiPet(AnimationMixin):
         self.x = self.screen_w - self.pet_size[0] - 50
         self.y = self.screen_h - self.pet_size[1] - 50
         self.root.geometry(f"{self.pet_size[0]}x{self.pet_size[1]}+{int(self.x)}+{int(self.y)}")
+        if os.environ.get("OGURI_RENDERER", getattr(cfg, "RENDERER", "tk")).lower() == "live2d":
+            self._live2d_mode = self.live2d.start(
+                int(self.x), int(self.y), self.pet_size[0], self.pet_size[1])
+            if self._live2d_mode:
+                self.root.withdraw()
+                self.root.after(1500, self._poll_live2d)
+            else:
+                log.warning("Live2D 不可用，回退 Tk：%s", self.live2d.last_error)
+                cfg.RENDERER = "tk"
+                cfg._save()
+
+    def _poll_live2d(self):
+        """Recover the visible Tk renderer if the WebView2 child exits unexpectedly."""
+        if not self.running or not self._live2d_mode:
+            return
+        if not self.live2d.running:
+            self._live2d_mode = False
+            try:
+                self.root.deiconify()
+                self.root.lift()
+            except Exception:
+                pass
+            log.warning("Live2D 子进程已退出，已自动回退 Tk：%s", self.live2d.last_error)
+            self.show_talk("Live2D 暂时不可用，已切回普通桌宠")
+            self.root.after(3500, self.hide_talk)
+            return
+        self.root.after(1500, self._poll_live2d)
+
+    def set_renderer(self, mode: str) -> bool:
+        """Switch between Tk and Live2D on the Tk thread."""
+        mode = str(mode).strip().lower()
+        if mode not in {"tk", "live2d"}:
+            raise ValueError("渲染器只能是 tk 或 live2d")
+        if mode == "live2d":
+            if self._live2d_mode and self.live2d.running:
+                return True
+            ok = self.live2d.start(int(self.x), int(self.y), self.pet_size[0], self.pet_size[1])
+            if not ok:
+                log.warning("Live2D 切换失败：%s", self.live2d.last_error)
+                return False
+            self._live2d_mode = True
+            cfg.RENDERER = "live2d"
+            cfg._save()
+            self.root.withdraw()
+            self.root.after(1500, self._poll_live2d)
+            return True
+        self._live2d_mode = False
+        self.live2d.close()
+        cfg.RENDERER = "tk"
+        cfg._save()
+        self.root.deiconify()
+        self.root.geometry(f"{self.pet_size[0]}x{self.pet_size[1]}+{int(self.x)}+{int(self.y)}")
+        self.root.lift()
+        return True
 
     def _apply_transparency(self):
         """设置透明色键。
@@ -371,6 +428,8 @@ class KurumiPet(AnimationMixin):
             self.root.after(5000, self.status_bar.hide)
 
     def _set_pet_image(self, key, auto_reset=None):
+        if self._live2d_mode:
+            self.live2d.show_action(key)
         if not self.label or key == getattr(self, '_cur_img_key', None):
             return
         if not self.sprite.set_image(key):
@@ -494,6 +553,8 @@ class KurumiPet(AnimationMixin):
         self.is_dialog_showing = True
         self._pause_wander()
         self.bubble.show(text)
+        if self._live2d_mode:
+            self.live2d.show_talk(text)
         print(f"💬 {text}")
 
     def hide_talk(self):
@@ -502,6 +563,8 @@ class KurumiPet(AnimationMixin):
             self._hide_timer = None
         self.is_dialog_showing = False
         self.bubble.hide()
+        if self._live2d_mode:
+            self.live2d.hide_talk()
         self._set_pet_image("touch" if self.is_hovering else "stay")
         print("💬 对话结束")
 
@@ -831,6 +894,8 @@ class KurumiPet(AnimationMixin):
         self.bubble.update_position(force=True)
         self.shake_intensity = int(3 * factor)
         self.bounce_height = int(10 * factor)
+        if self._live2d_mode:
+            self.live2d.resize(factor)
 
     def _clear_chat_history(self):
         if messagebox.askyesno("确认", "确定要清空所有聊天记录吗？"):
@@ -886,6 +951,8 @@ class KurumiPet(AnimationMixin):
     # ── 重启 ──────────────────────────────────
     def restart(self):
         self.chat_history.save(sync=True)
+        if self._live2d_mode:
+            self.live2d.close()
         self._request_cancel.set()
         self.tasks.shutdown(wait=False)
         self.schedule_manager.stop()
@@ -929,6 +996,8 @@ class KurumiPet(AnimationMixin):
             return
         print("正在退出程序...")
         self.running = False
+        if self._live2d_mode:
+            self.live2d.close()
         self._request_cancel.set()
         self.tasks.shutdown(wait=False)
         self.stop_all_animations()

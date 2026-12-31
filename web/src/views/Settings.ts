@@ -72,6 +72,24 @@ export const Settings: View = {
       </section>
 
       <section class="glass-card">
+        <header class="card-head"><h3>渲染器</h3></header>
+        <div class="form-grid">
+          <label>桌宠显示方式
+            <select id="renderer-mode" class="input">
+              <option value="tk">Tk 普通桌宠</option>
+              <option value="live2d">Live2D 动态模型</option>
+            </select>
+          </label>
+        </div>
+        <p class="mem-hint" id="renderer-health">正在检查 Live2D 资源…</p>
+        <div class="row-end">
+          <span class="form-msg" id="renderer-msg"></span>
+          <button class="btn" data-action="renderer-refresh">重新检查</button>
+          <button class="btn btn-primary" data-action="renderer-save">应用渲染器</button>
+        </div>
+      </section>
+
+      <section class="glass-card">
         <header class="card-head"><h3>字体设置</h3></header>
         <div class="form-grid">
           <label>字体族
@@ -276,6 +294,47 @@ export const Settings: View = {
       ctx.root.querySelector("[data-action='size-reset']")?.addEventListener("click", () => {
         sizeInput.value = "100";
         if (sizeLabel) sizeLabel.textContent = "100%";
+      });
+
+      // ---- 渲染器 ----
+      const rendererSelect = el<HTMLSelectElement>("renderer-mode");
+      const rendererHealth = el("renderer-health");
+      const renderHealth = (renderer: SettingsPayload["renderer"]) => {
+        if (!rendererSelect || !rendererHealth) return;
+        rendererSelect.value = renderer.mode;
+        const h = renderer.health;
+        if (h.healthy) {
+          rendererHealth.textContent = renderer.mode === "live2d"
+            ? "Live2D 资源完整，当前已启用"
+            : "Live2D 资源完整，可随时启用";
+        } else {
+          const missing = h.missing?.length ? `缺少：${h.missing.slice(0, 3).join("、")}` : "资源不完整";
+          rendererHealth.textContent = `Live2D 不可用。${missing}`;
+        }
+      };
+      if (s.renderer) renderHealth(s.renderer);
+      const refreshRenderer = async () => {
+        try {
+          renderHealth(await api.getRenderer());
+          setMsg("renderer-msg", "检查完成", true);
+        } catch (e) {
+          setMsg("renderer-msg", errMsg(e), false);
+        }
+      };
+      ctx.root.querySelector("[data-action='renderer-refresh']")?.addEventListener("click", () => void refreshRenderer());
+      ctx.root.querySelector("[data-action='renderer-save']")?.addEventListener("click", async () => {
+        const mode = rendererSelect?.value === "live2d" ? "live2d" : "tk";
+        if (mode === "live2d" && !s.renderer?.available) {
+          setMsg("renderer-msg", "Live2D 资源不完整，请先放入模型和 SDK", false);
+          return;
+        }
+        try {
+          await api.setRenderer(mode);
+          setMsg("renderer-msg", mode === "live2d" ? "已切换到 Live2D" : "已切回普通桌宠", true);
+          window.setTimeout(() => void refreshRenderer(), 500);
+        } catch (e) {
+          setMsg("renderer-msg", errMsg(e), false);
+        }
       });
 
       // ---- 字体 ----
