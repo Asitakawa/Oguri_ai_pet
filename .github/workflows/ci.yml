@@ -43,7 +43,7 @@ jobs:
       - run: npm run build --prefix web
       - run: pip install pyinstaller -r requirements.txt
       - run: pyinstaller main.spec
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: kurumi-pet
           path: dist/main.exe
